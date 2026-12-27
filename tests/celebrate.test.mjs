@@ -70,11 +70,11 @@ check('S3: linh hoạt 15tr, chi 12tr → dư 3tr, bậc 4, khoản giỏi nhấ
   family();
   const F = store.budgetPlan('2027-01', { now: at(2, 2) }).flexMonth;
   assert.equal(F, 15e6);
-  spend(12e6);
+  spend(9e6); spend(3e6, { cat: 'di-cho' });
   const s = store.periodSavings('2027-01', { now: at(2, 2) });
   assert.equal(s.status, 'ok'); assert.equal(s.flexBudget, 15e6); assert.equal(s.flexSpent, 12e6);
   assert.equal(s.surplus, 3e6); assert.equal(s.tier, 4); assert.equal(s.overs.length, 1, 'ăn ngoài vượt phần của khoản');
-  assert.ok(s.best && s.best.diff >= 50000 && s.best.id !== 'an-uong');
+  assert.ok(s.best && s.best.diff >= 50000 && s.best.id === 'di-cho' && s.best.spent > 0, 'khoản giỏi nhất phải là khoản có tiêu');
   assert.equal(store.periodSavings('2027-02', { now: at(2, 2) }).status, 'running');
 });
 check('S3: chi 16tr → không dư, có khoản vượt', () => {

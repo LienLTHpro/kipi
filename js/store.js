@@ -3325,7 +3325,7 @@ export function periodSavings(ym, { now = new Date(), rows: withRows = true } = 
     for (const x of flexShares(start, to)) { const r = rows.find((y) => y.categoryIds.includes(x.categoryId)) || khac; if (r) r.spent += x.amount; }
     out.rows = rows.map((r) => ({ id: r.id, name: r.name, icon: r.icon, budget: r.budget, spent: Math.round(r.spent), diff: r.budget - Math.round(r.spent) }))
       .filter((r) => r.budget > 0 || r.spent > 0);
-    out.best = out.rows.filter((r) => r.id !== 'khac' && r.budget > 0 && r.diff >= 50000).sort((a, b) => b.diff - a.diff)[0] || null;
+    out.best = out.rows.filter((r) => r.id !== 'khac' && r.budget > 0 && r.spent > 0 && r.diff >= 50000).sort((a, b) => b.diff - a.diff)[0] || null;
     out.overs = out.rows.filter((r) => r.diff <= -10000).sort((a, b) => a.diff - b.diff).slice(0, 3).map((r) => ({ ...r, over: -r.diff }));
   }
   return out;
@@ -3411,12 +3411,14 @@ export function savingsForecast(now = new Date()) {
   const start = since && since > plan.start ? since : plan.start;
   if (today < start || today > plan.to) return null;
   const effDays = dayDiff(start, plan.to) + 1, elapsed = dayDiff(start, today) + 1, left = dayDiff(today, plan.to);
-  if (effDays < MIN_SAVE_DAYS || elapsed < 3 || left < 2) return null;
+  if (effDays < MIN_SAVE_DAYS || elapsed < 3 || left < 2) return null;  // left = số ngày còn lại sau hôm nay
   const active = new Set(state.transactions.filter((t) => !NON_FLOW.includes(t.type) && t.date >= start && t.date <= today).map((t) => t.date)).size;
   if (active < 2) return null;
   const budget = Math.round((plan.flexMonth - plan.boost) * effDays / plan.days) + plan.boost;
   const spent = flexSpent({ from: start, to: today });
-  const proj = Math.round(budget - (spent / elapsed) * effDays);
+  // đầu kỳ nhịp tiêu còn nhiễu: những ngày còn lại trộn nhịp thực tế với định mức, đủ 14 ngày thì theo hẳn nhịp thực tế
+  const w = Math.min(1, elapsed / 14), norm = budget / effDays;
+  const proj = Math.round(budget - spent - (w * (spent / elapsed) + (1 - w) * norm) * left);
   const surplus = Math.round(proj / 100000) * 100000;
   if (!(surplus > 0)) return null;
   const tier = tierOfA(surplus);
