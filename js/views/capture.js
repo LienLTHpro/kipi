@@ -633,6 +633,7 @@ function renderConfirm(ctx, box, { draft, meta, raw, input, photo, missing, edit
       <div class="cap-match" data-match hidden></div>
 
       <button type="button" class="cap-limit" data-limit hidden></button>
+      <p class="cap-envalert" data-envalert role="status" hidden></p>
 
       <div class="cap-xfer" data-xfer hidden></div>
 
@@ -670,6 +671,7 @@ function renderConfirm(ctx, box, { draft, meta, raw, input, photo, missing, edit
   const sign = $('[data-sign]');
   const amtChips = $('[data-amtchips]');
   const limitEl = $('[data-limit]');
+  const envAlertEl = $('[data-envalert]');
   const xferEl = $('[data-xfer]');
   const catBlock = $('[data-catblock]');
   const catsEl = $('[data-cats]');
@@ -1192,9 +1194,11 @@ function renderConfirm(ctx, box, { draft, meta, raw, input, photo, missing, edit
     });
   }
 
-  // ---------- Hạn mức: 1 dòng, lấy hũ / ngân sách nặng nhất ----------
+  // ---------- Hạn mức: 1 dòng theo khoản và nhịp (FLEX_ENVELOPES_YCPT §4, §7), hũ / hạn mức khác xem thêm khi chạm ----------
   let limitOpen = false;
+  let lastEnv = null; // checkLimit().env của lần vẽ gần nhất (đánh dấu cảnh báo đã hiện khi lưu)
   function limitItems() {
+    lastEnv = null;
     if (draft.type !== 'chi' || !draft.categoryId || !(Number(draft.amount) > 0)) return [];
     let r = null;
     const p = { ...draft, id: editTx?.id, amount: Number(draft.amount) || 0 };
@@ -1202,19 +1206,38 @@ function renderConfirm(ctx, box, { draft, meta, raw, input, photo, missing, edit
     if (!r) return [];
     const eff = draft.split ? draft.split.mine : p.amount;
     const items = [];
+    const ev = !draft.recurringId && draft.fixed !== true ? r.env : null;
+    if (ev && ev.month) {
+      lastEnv = ev;
+      const unitM = ev.payday ? 'kỳ này' : 'tháng này';
+      let w;
+      if (ev.cadence === 'day' && ev.today) w = { limit: ev.today.cap, after: ev.today.spent + 0, remaining: ev.today.left, unit: 'hôm nay', extra: ev.week && ev.week.daysLeft > 1 ? ` (tuần này ${ev.week.left < 0 ? 'vượt' : 'còn'} ${moneyShort(Math.abs(ev.week.left))})` : '' };
+      else if (ev.cadence !== 'month' && ev.week) w = { limit: ev.week.budget, after: ev.week.spent, remaining: ev.week.left, unit: 'tuần này', extra: '' };
+      else w = { limit: ev.month.budget, after: ev.month.spent, remaining: ev.month.left, unit: unitM, extra: '' };
+      // ngày: số "sau khi ghi" = đã tiêu hôm nay (gồm khoản này); thanh dùng mức hôm nay
+      if (w.limit > 0) items.push({ env: true, name: ev.name, unit: w.unit, extra: w.extra, limit: w.limit, after: w.after, before: Math.max(0, w.after - eff), remaining: w.remaining, over: w.remaining < 0, level: ev.level });
+    }
     if (!r.noLimit && r.limit) items.push({ name: `hũ ${r.bucketName}`, limit: r.limit, after: r.spentAfter, before: r.spentBefore, remaining: r.remaining, over: r.over });
-    (r.limits || []).forEach((l) => { if (l.limit) items.push({ name: l.name, limit: l.limit, after: l.spentAfter, before: l.spentAfter - eff, remaining: l.remaining, over: l.over }); });
-    return items.sort((a, b) => b.after / b.limit - a.after / a.limit);
+    (r.limits || []).forEach((l) => { if (l.limit && !(ev && l.scope === 'category')) items.push({ name: l.name, limit: l.limit, after: l.spentAfter, before: l.spentAfter - eff, remaining: l.remaining, over: l.over }); });
+    const head = items.filter((x) => x.env);
+    return [...head, ...items.filter((x) => !x.env).sort((a, b) => b.after / b.limit - a.after / a.limit)];
   }
   function limitLine(it) {
     const ratio = it.after / it.limit;
-    const level = it.over ? 'over' : ratio >= 0.85 ? 'warn' : 'ok';
+    const level = it.over ? 'over' : ratio >= 0.85 || ['70', '90', 'pace'].includes(it.level) && ratio >= 0.7 ? 'warn' : 'ok';
     const name = escapeHTML(it.name);
+    if (it.env) {
+      const amt = moneyShort(Math.abs(it.remaining));
+      const text = it.over ? `${name} · ${it.unit} vượt ${amt}${escapeHTML(it.extra)}` : `${name} · ${it.unit} còn ${amt}${escapeHTML(it.extra)}`;
+      return { level, text, ratio };
+    }
     const text = it.over ? `Vượt ${moneyShort(-it.remaining)} · ${name}` : level === 'warn' ? `Sắp chạm · còn ${moneyShort(it.remaining)} · ${name}` : `Còn ${moneyShort(it.remaining)} · ${name}`;
     return { level, text, ratio };
   }
   function renderLimit() {
     const items = limitItems();
+    const al = lastEnv?.alert;
+    if (envAlertEl) { envAlertEl.hidden = !al; envAlertEl.textContent = al ? `${al.level === 'over' ? '⚠️' : '💡'} ${al.text}` : ''; envAlertEl.className = `cap-envalert${al?.level === 'over' ? ' is-over' : ''}`; }
     if (!items.length) { limitEl.hidden = true; return; }
     limitEl.hidden = false;
     const top = items[0];
@@ -1429,7 +1452,9 @@ function renderConfirm(ctx, box, { draft, meta, raw, input, photo, missing, edit
       onSaved(!!again);
       return;
     }
-    const lim = p.type === 'chi' ? limitItems()[0] : null;
+    const limAll = p.type === 'chi' ? limitItems() : [];
+    const envAl = lastEnv?.alert || null;
+    const lim = limAll.find((x) => !x.env) || null;
     const recBefore = V2 && store.recurrings ? store.recurrings().length : 0;
     if (V2 && draft.repeat && !draft.recurringId) p.repeat = draft.repeat;
     const guessed = {};
@@ -1467,7 +1492,11 @@ function renderConfirm(ctx, box, { draft, meta, raw, input, photo, missing, edit
         ui.toast('Đã bỏ khoản vừa ghi');
       },
     });
-    if (lim && lim.over) {
+    // FLEX_ENVELOPES_YCPT §7: cảnh báo theo khoản (đã hiện trên thẻ) → nhắc lại 1 lần bằng toast, đánh dấu để không lặp trong tuần/kỳ
+    if (envAl) {
+      try { store.markEnvAlert?.(envAl.key, 'shown'); } catch (e) { console.warn(e); }
+      setTimeout(() => ui.toast(envAl.text, { duration: 6000, action: 'Chuyển từ khoản khác', onAction: async () => { try { (await import('./budgets.js')).openEnvMove(ctx, envAl.id); } catch (e) { console.error(e); } } }), 700);
+    } else if (lim && lim.over) {
       setTimeout(() => ui.toast(`${cap1(lim.name)} đã vượt ${moneyShort(-lim.remaining)} tháng này — mình cùng để ý thêm nhé 🌱`, { duration: 5000 }), 700);
     } else if (lim && lim.after / lim.limit >= 0.85) {
       setTimeout(() => ui.toast(`${cap1(lim.name)} chỉ còn ${moneyShort(lim.remaining)} cho tháng này`, { duration: 4200 }), 700);

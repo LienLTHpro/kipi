@@ -788,3 +788,9 @@ a.home-plan__go::after { content: ''; position: absolute; inset: -8px; }
 .bd-cad { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: var(--r-pill); background: var(--surface-2); font-size: 11px; font-weight: var(--fw-medium); color: var(--ink-2); }
 .bd-cat.is-off .home-cat { opacity: .7; }
 .bd-cat.is-off .home-cat__top { align-items: center; }
+
+/* ---------- FLEX_ENVELOPES_YCPT §7: câu cảnh báo trên thẻ ghi ---------- */
+.cap-envalert { max-width: 320px; margin: var(--sp-2) auto 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--warn-50);
+  font-size: var(--fs-xs); line-height: 1.45; color: var(--ink); text-align: center; }
+.cap-envalert[hidden] { display: none; }
+.cap-envalert.is-over { background: var(--danger-50); }
