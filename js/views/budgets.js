@@ -26,11 +26,13 @@ export function render(root, ctx) {
   }
 
   const has = (fn) => typeof store[fn] === 'function';
+  // PAYCYCLE_YCPT §3: khóa kỳ chi tiêu hiện tại (theo ngày lương nếu bật)
+  const ymNow = () => (has('periodKeyOf') ? store.periodKeyOf(ymd(new Date())) : ymd(new Date()).slice(0, 7));
   let rowsCache = [];
 
   function draw() {
     const now = new Date();
-    const ym = ymd(now).slice(0, 7);
+    const ym = ymNow();
     let plan = null, rows = [];
     try { plan = budgetPlanOf(store, ym, now); rows = categoryPlanOf(store, ym, now) || []; } catch (e) { console.warn('categoryPlan', e); }
     rowsCache = rows;
@@ -50,12 +52,13 @@ export function render(root, ctx) {
         <p class="pf-hero__sub">Chưa có thu nhập nền. Nhập thu nhập để Kipi chia ngân sách theo khoản.</p>
         <div class="pf-hero__actions"><a class="btn btn--soft btn--sm" href="#/profile?section=incomes">Nhập thu nhập nền</a></div>
       </div>` : `<div class="card card--hero pf-hero">
-        <p class="pf-hero__label">Chi linh hoạt tháng ${Number(ym.slice(5))}</p>
+        <p class="pf-hero__label">Chi linh hoạt ${plan.payday ? esc(String(plan.label).toLowerCase()) : `tháng ${Number(ym.slice(5))}`}</p>
         <p class="pf-hero__big money">${esc(money(plan.flexMonth))}</p>
         <p class="pf-hero__sub">~${esc(moneyShort(Math.round(plan.dailyNorm / 1000) * 1000))}/ngày${plan.boost ? ` · gồm ${esc(moneyShort(plan.boost))} từ thưởng` : ''}${plan.status === 'short' ? ` · thu nền thiếu ${esc(moneyShort(plan.shortBy))}` : ''}</p>
         ${capWarn ? `<p class="pf-hero__sub bd-warn">${capWarn}</p>` : ''}
       </div>`}
-      ${rows.length ? `<div class="bd-head"><h2 class="section-title">Theo khoản · tháng này</h2>${sugg ? '<span class="bd-head__note">số "gợi ý" chưa lưu</span>' : ''}</div>
+      ${habitHTML()}
+      ${rows.length ? `<div class="bd-head"><h2 class="section-title">Theo khoản · ${plan?.payday ? 'kỳ này' : 'tháng này'}</h2>${sugg ? '<span class="bd-head__note">số "gợi ý" chưa lưu</span>' : ''}</div>
       <div class="card card--flush home-cats bd-cats"><ul class="list">${rows.map((r) => catRow(r, daysLeft)).join('')}</ul></div>
       ${sugg ? `<button class="btn btn--soft btn--block pf-gap" data-accept>Dùng gợi ý cho các khoản</button>` : ''}` : ''}
       ${noInc ? '' : `<div class="card bd-cap"><span class="bd-cap__k"><b>Mức hôm nay tối đa</b><small>so với định mức ${esc(moneyShort(Math.round((flexOnly / (plan?.days || 30)) / 1000) * 1000))}/ngày, để cuối tháng không bị "mời" tiêu dồn</small></span>
@@ -68,6 +71,30 @@ export function render(root, ctx) {
       const el = root.querySelector(`[data-cat="${CSS.escape(params.cat)}"]`);
       if (el) { el.classList.add('is-focus'); setTimeout(() => el.scrollIntoView({ block: 'center' }), 60); }
     }
+  }
+  // PAYCYCLE_YCPT §5: giai đoạn học thói quen → đủ 2 kỳ thì mời xem đề xuất theo thói quen
+  function habitHTML() {
+    if (!has('habitStatus')) return '';
+    let hs; try { hs = store.habitStatus(); } catch { return ''; }
+    if (hs.learning) return `<p class="bd-learn">🌱 Kipi đang học thói quen chi tiêu của bạn · ngày ${hs.day}/${hs.total}. Tới lúc đó hạn mức theo khoản dùng mẫu gia đình Việt hoặc số bạn tự đặt.</p>`;
+    if (hs.ready && (!store.meta().habitProposalSeen || params.habit)) {
+      return `<div class="card card--tint bd-habit"><p class="bd-habit__t">✨ Đã đủ 2 tháng dữ liệu — xem đề xuất hạn mức theo thói quen của bạn</p>
+        <div class="bd-habit__acts"><button type="button" class="btn btn--soft btn--sm" data-habit>Xem đề xuất</button><button type="button" class="btn btn--ghost btn--sm" data-habit-later>Để sau</button></div></div>`;
+    }
+    return '';
+  }
+  function openHabit() {
+    let pr = null; try { pr = store.habitProposal(ymNow()); } catch (e) { console.warn(e); }
+    if (!pr || !pr.rows.length) { ui.toast('Chưa đủ dữ liệu để đề xuất', { type: 'err' }); return; }
+    const sh = ui.sheet({ title: 'Đề xuất theo thói quen', content: `<p class="hint pf-sheet-intro">Trung bình chi thực tế các kỳ gần nhất, co lại cho vừa phần chi linh hoạt. Hạn mức bạn tự đặt giữ nguyên.</p>
+      <div class="card card--flush set-group">${pr.rows.map((r) => `<div class="row set-row bd-prop"><span class="row__icon" aria-hidden="true">${esc(r.icon || '•')}</span>
+        <span class="row__main"><span class="row__title">${esc(r.name)}</span><span class="row__sub money">hiện ${esc(moneyShort(r.current))}</span></span>
+        <span class="row__end money"><b>${esc(moneyShort(r.proposed))}</b></span></div>`).join('')}</div>
+      <div class="sheet__actions"><button type="button" class="btn btn--primary btn--block" data-apply>Áp dụng ${pr.rows.length} hạn mức</button></div>` });
+    sh.body.querySelector('[data-apply]').addEventListener('click', () => {
+      try { const n = store.applyHabitProposal(ymNow()).length; ui.toast(`Đã áp dụng ${n} hạn mức theo thói quen`, { type: 'ok' }); } catch (e) { console.warn(e); ui.toast('Chưa áp dụng được', { type: 'err' }); }
+      sh.close();
+    });
   }
   function catRow(r, n) {
     const ratio = r.budget > 0 ? r.spent / r.budget : r.spent > 0 ? 2 : 0;
@@ -87,7 +114,7 @@ export function render(root, ctx) {
     </li>`;
   }
   function accept() {
-    const ym = ymd(new Date()).slice(0, 7);
+    const ym = ymNow();
     let n = 0;
     if (has('acceptCategoryPlan')) { try { n = (store.acceptCategoryPlan(ym) || []).length; } catch (e) { console.warn(e); } }
     else {
@@ -102,7 +129,7 @@ export function render(root, ctx) {
     ui.toast(n ? `Đã lưu ${n} hạn mức theo khoản` : 'Chưa có gợi ý nào để lưu', { type: n ? 'ok' : 'default' });
   }
   function moveFor(toId) {
-    const ym = ymd(new Date()).slice(0, 7);
+    const ym = ymNow();
     const to = rowsCache.find((r) => r.categoryId === toId); if (!to) return;
     const need = to.spent - to.budget;
     const donors = rowsCache.filter((r) => r.categoryId !== toId && r.budget - r.spent > 0).sort((a, b) => (b.budget - b.spent) - (a.budget - a.spent));
@@ -214,6 +241,8 @@ export function render(root, ctx) {
   root.addEventListener('click', (e) => {
     if (e.target.closest('[data-new]')) return edit(null);
     if (e.target.closest('[data-accept]')) return accept();
+    if (e.target.closest('[data-habit]')) return openHabit();
+    if (e.target.closest('[data-habit-later]')) { store.saveMeta({ habitProposalSeen: true }); params.habit = null; return; }
     const mv = e.target.closest('[data-move]'); if (mv) return moveFor(mv.dataset.move);
     const ec = e.target.closest('[data-edit-cat]'); if (ec) return editCat(ec.dataset.editCat);
     const m = e.target.closest('[data-mult]');

@@ -693,3 +693,44 @@ a.home-plan__go::after { content: ''; position: absolute; inset: -8px; }
 .bd-cap__seg { width: 112px; flex: none; }
 .bd-warn { color: var(--warn-ink); }
 .bd-empty { margin: 0 0 var(--sp-2); }
+
+/* "Từ nay tới kỳ lương sau" (PAYCYCLE_YCPT §4): 1 dòng cảnh báo/gợi ý + 3 mốc gần nhất */
+.home-sec__sub { margin-left: var(--sp-1); font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--ink-3); }
+.home-tl { padding: var(--sp-2) var(--sp-4); }
+.home-tl__alert { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--surface-tint); font-size: var(--fs-sm); line-height: 1.45; color: var(--ink); }
+.home-tl__alert.is-warn { background: var(--warn-50); }
+.home-tl__alert b { font-weight: var(--fw-semibold); }
+.home-tl__list { list-style: none; margin: 0; padding: 0; }
+.home-tl__row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); min-height: 52px; padding: var(--sp-2) 0; }
+.home-tl__row + .home-tl__row { border-top: 1px solid var(--line); }
+.home-tl__date { display: grid; justify-items: center; line-height: 1.1; color: var(--ink-2); }
+.home-tl__date b { font-size: var(--fs-lg); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; color: var(--ink); }
+.home-tl__date small { font-size: 11px; color: var(--ink-3); }
+.home-tl__main { display: grid; min-width: 0; }
+.home-tl__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); color: var(--ink); }
+.home-tl__sub { font-size: var(--fs-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.home-tl__flag { color: var(--primary-ink); font-weight: var(--fw-medium); }
+.home-tl__flag.is-late { color: var(--danger-ink); }
+.home-tl__amt { font-size: var(--fs-md); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; color: var(--ink); text-align: right; }
+.home-tl__row.is-short .home-tl__sub { color: var(--warn-ink); font-weight: var(--fw-medium); }
+.home-tl__row.is-in .home-tl__name { color: var(--ink-2); }
+.home-tl__empty { margin: var(--sp-2) 0; font-size: var(--fs-sm); color: var(--ink-3); }
+.home-tl-sheet { display: grid; gap: var(--sp-3); }
+.home-tl-sheet .home-tl__list { padding: 0 var(--sp-4); border-radius: var(--r-lg); background: var(--surface-2); }
+.home-tl-sheet .home-tl__alert { margin: 0; }
+.home-tl__basis { margin: 0; font-size: var(--fs-xs); line-height: 1.5; color: var(--ink-3); }
+.home-tl__acts { display: grid; gap: var(--sp-2); }
+
+/* Sheet Kế hoạch: mời bật kỳ lương, giai đoạn học thói quen */
+.home-plan__ask { padding: var(--sp-3); border-radius: var(--r-md); background: var(--surface-tint); font-size: var(--fs-sm); line-height: 1.45; color: var(--ink); }
+.home-plan__ask p { margin: 0 0 var(--sp-2); }
+.home-plan__ask-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.home-plan__learn { display: flex; align-items: center; gap: var(--sp-1); margin: 0; min-height: 32px; font-size: var(--fs-sm); color: var(--ink-3); text-decoration: none; }
+.home-plan__learn.is-ready { color: var(--primary-ink); font-weight: var(--fw-medium); }
+.home-plan__learn svg { width: 14px; height: 14px; }
+/* Hạn mức: giai đoạn học thói quen, đề xuất theo thói quen (PAYCYCLE_YCPT §5) */
+.bd-learn { margin: var(--sp-4) 0 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--ink-3); }
+.bd-habit { margin-top: var(--sp-4); padding: var(--sp-3) var(--sp-4); }
+.bd-habit__t { margin: 0 0 var(--sp-2); font-size: var(--fs-md); line-height: 1.4; color: var(--ink); }
+.bd-habit__acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.bd-prop .row__end b { font-weight: var(--fw-semibold); color: var(--primary-ink); }

@@ -329,6 +329,7 @@ export function render(root, ctx) {
   }
 
   let H = null;   // homeSummary của lần vẽ gần nhất (sheet Kế hoạch tháng dùng lại)
+  let TL = null;  // payTimeline của lần vẽ gần nhất (sheet "Từ nay tới kỳ lương sau")
 
   // ---------------------------------------------------------------- gợi ý phụ khi không có gợi ý số (tổng kết, dọn sổ, hồ sơ, sao lưu)
   function pickTip(now) {
@@ -385,6 +386,12 @@ export function render(root, ctx) {
     const extraDue = [...overdueIncomeRows(now), ...maturityRows(now)];
     upcoming = [...extraDue, ...upcoming.filter((u) => !extraDue.some((x) => x.kind === 'late-in' && x.source.id === u.source.id && x.due === u.due))];
     const overdue = upcoming.filter((u) => u.status === 'qua-han' || u.status === 'tre').length;
+    // PAYCYCLE_YCPT §4: dòng thời gian tới kỳ lương sau; khi có thì "Sắp đến hạn" chỉ giữ việc cần bấm (quá hạn, hôm nay, thu trễ, đáo hạn)
+    let tl = null;
+    try { tl = has(store, 'payTimeline') ? store.payTimeline({ now }) : null; } catch (e) { console.warn('payTimeline', e); }
+    const showTl = !!tl && (tl.items.length > 0 || !!tl.reserve);
+    TL = tl;
+    if (showTl) upcoming = upcoming.filter((u) => u.kind === 'late-in' || u.kind === 'maturity' || u.daysLeft <= 0);
     const wfs = noTx ? [] : windfallsOf(ym, now);
     try { if ('setAppBadge' in navigator) { if (overdue) navigator.setAppBadge(overdue); else navigator.clearAppBadge?.(); } } catch { /* bỏ qua */ }
 
@@ -417,6 +424,7 @@ export function render(root, ctx) {
       ${quickHTML()}${noTx ? '<p class="home-guide">Kipi tự hiểu số tiền, hạng mục và ghi giúp bạn.</p>' : ''}
 
       ${wfs.length ? windfallHTML(wfs) : ''}
+      ${showTl ? timelineHTML(tl) : ''}
       ${upcoming.length ? `
       <section class="home-sec-wrap" aria-label="Sắp đến hạn">
         <div class="home-sec"><h2 class="section-title">Sắp đến hạn</h2>
@@ -446,6 +454,7 @@ export function render(root, ctx) {
     hero?.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPlan(); } });
     root.querySelector('[data-plan]')?.addEventListener('click', (e) => { e.preventDefault(); openPlan(); });
     root.querySelector('[data-manual]')?.addEventListener('click', manualBudget);
+    root.querySelectorAll('[data-tl-all]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); openTimeline(); }));
     root.querySelectorAll('[data-paid]').forEach((b) => b.addEventListener('click', () => (b.dataset.in ? markReceived(b.dataset.paid, b.dataset.due) : markPaid(b.dataset.paid, b.dataset.due))));
     root.querySelectorAll('[data-more]').forEach((b) => b.addEventListener('click', () => (b.dataset.in ? incomeMenu(b.dataset.more, b.dataset.due) : dueMenu(b.dataset.more, b.dataset.due))));
     root.querySelectorAll('[data-late]').forEach((b) => b.addEventListener('click', () => lateAction(b.dataset.late, b.dataset.id, b.dataset.due)));
@@ -473,7 +482,7 @@ export function render(root, ctx) {
   function heroHTML(h, now) {
     const { plan, today: g, month } = h;
     const st = h.status;
-    const more = `<span class="home-hero__more" aria-hidden="true">Kế hoạch tháng ${ui.icon('chevron', 14)}</span>`;
+    const more = `<span class="home-hero__more" aria-hidden="true">Kế hoạch ${plan?.payday ? 'kỳ' : 'tháng'} ${ui.icon('chevron', 14)}</span>`;
     if (st === 'no-income') {
       const spent = Number(g?.spentToday) || 0;
       return `<section class="card card--hero home-hero" aria-label="Hôm nay đã tiêu">
@@ -505,7 +514,7 @@ export function render(root, ctx) {
     const label = over ? 'Hôm nay còn tiêu được' : overToday ? 'Hôm nay đã overToday mức' : g.capped ? 'Hôm nay còn tiêu được (tối đa)' : 'Hôm nay còn tiêu được';
     const remain = Math.max(0, g.remainingStart - g.spentToday);
     const line2 = over
-      ? `Định mức ${moneyShort(r1k(g.norm))}/ngày · tới ${dm(`${plan.ym}-${pad(plan.days)}`)} chỉ chi thiết yếu`
+      ? `Định mức ${moneyShort(r1k(g.norm))}/ngày · tới ${dm(plan.to || `${plan.ym}-${pad(plan.days)}`)} chỉ chi thiết yếu`
       : `Định mức ${moneyShort(r1k(g.norm))}/ngày · còn ${moneyShort(remain)}/${g.daysLeft} ngày`;
     const aria = over ? `Tháng này đã vượt ${moneyShort(g.monthOver)} ngân sách linh hoạt` : overToday ? `Hôm nay đã overToday mức ${moneyShort(amt)}` : `Hôm nay còn tiêu được ${money(amt)}`;
     return `<section class="card card--hero home-hero ${level}" data-hero role="button" tabindex="0" aria-label="${escapeHTML(aria)}. Chạm để xem kế hoạch tháng">
@@ -542,14 +551,16 @@ export function render(root, ctx) {
       ${note ? `<span class="home-tile__note">${note}</span>` : ''}
     </a>`;
     const lvl = (spent, budget) => (budget > 0 && spent > budget ? 'is-over' : budget > 0 && spent / budget >= 0.85 ? 'is-warn' : '');
-    const startNote = plan.start > `${plan.ym}-01` ? `từ ${dm(plan.start)}` : '';
+    const pFrom = plan.from || `${plan.ym}-01`;
+    const payday = !!plan.payday;
+    const startNote = plan.start > pFrom ? `từ ${dm(plan.start)}` : payday ? `${dm(pFrom)}–${dm(plan.to)}` : '';
     const wk = tile({ href: '#/reports?period=week', label: 'Tuần này', val: moneyShort(week.spent), of: noInc ? 'đã tiêu' : `/ ${moneyShort(week.budget)}`,
       pct: noInc ? null : week.budget > 0 ? (week.spent / week.budget) * 100 : 0, cls: noInc ? '' : lvl(week.spent, week.budget),
       aria: noInc ? `Tuần này đã tiêu ${moneyShort(week.spent)}` : `Tuần này đã tiêu ${moneyShort(week.spent)} trên ${moneyShort(week.budget)}` });
     const boostNote = month.boost > 0 ? `gồm ${moneyShort(month.boost)} từ thưởng` : startNote;
-    const mo = tile({ href: '#/reports', label: 'Tháng này', val: moneyShort(month.spent), of: noInc ? 'đã tiêu' : `/ ${moneyShort(month.budget)}`,
+    const mo = tile({ href: '#/reports', label: payday ? 'Kỳ lương này' : 'Tháng này', val: moneyShort(month.spent), of: noInc ? 'đã tiêu' : `/ ${moneyShort(month.budget)}`,
       pct: noInc ? null : month.budget > 0 ? (month.spent / month.budget) * 100 : 0, cls: noInc ? '' : lvl(month.spent, month.budget), note: noInc ? '' : boostNote,
-      aria: noInc ? `Tháng này đã tiêu ${moneyShort(month.spent)}` : `Tháng này đã tiêu ${moneyShort(month.spent)} trên ${moneyShort(month.budget)}${boostNote ? `, ${boostNote}` : ''}` });
+      aria: noInc ? `${payday ? 'Kỳ lương này' : 'Tháng này'} đã tiêu ${moneyShort(month.spent)}` : `${payday ? `Kỳ lương ${dm(pFrom)} đến ${dm(plan.to)}` : 'Tháng này'} đã tiêu ${moneyShort(month.spent)} trên ${moneyShort(month.budget)}${boostNote ? `, ${boostNote}` : ''}` });
     const planned = Number(saving.planned) || 0, done = Number(saving.done) || 0;
     const ok = planned > 0 && done >= planned;
     const sv = tile({ href: '#/goals', label: 'Để dành', val: `${moneyShort(done)}${ok ? ' ✓' : ''}`, of: planned ? `/ ${moneyShort(planned)}` : 'tháng này',
@@ -567,7 +578,7 @@ export function render(root, ctx) {
     const n = Math.max(1, h.today?.daysLeft || 1);
     // Kỳ đầu (bắt đầu giữa tháng): số theo khoản thu theo tỷ lệ ngày, khớp ô "Tháng này" (vd 3,87tr từ 27/12), không "mời" 1,9tr/ngày cho ăn uống
     const p = h.plan;
-    const fromStart = p.start > `${p.ym}-01`;
+    const fromStart = p.start > (p.from || `${p.ym}-01`);
     const base = (p.flexMonth || 0) - (p.boost || 0);
     const k = fromStart && base > 0 ? Math.min(1, ((p.flexPeriod || 0) - (p.boost || 0)) / base) : 1;
     if (k < 1) {
@@ -579,7 +590,7 @@ export function render(root, ctx) {
       rows.sort((a, b) => (b.left < 0) - (a.left < 0));
     }
     return `<section class="home-cats-wrap" aria-label="Ngân sách theo khoản tháng này">
-      <div class="home-sec"><h2 class="section-title">Ngân sách theo khoản · tháng ${Number(p.ym.slice(5))}</h2>
+      <div class="home-sec"><h2 class="section-title">Ngân sách theo khoản · ${p.payday ? `kỳ ${dm(p.from)}–${dm(p.to)}` : `tháng ${Number(p.ym.slice(5))}`}</h2>
         <a class="home-link" href="#/budgets">Tất cả (${total}) ${ui.icon('chevron', 14)}</a></div>
       ${k < 1 ? `<p class="home-cats__note">Tính cho ${n} ngày từ ${dm(p.start)} (ngày bắt đầu dùng Kipi)</p>` : ''}
       <div class="card card--flush home-cats"><ul class="list">${rows.map((c) => catRowHTML(c, n)).join('')}</ul></div>
@@ -674,13 +685,25 @@ export function render(root, ctx) {
       ${href ? `<a class="home-plan__go" href="${href}" aria-label="Sửa ${escapeHTML(label)}">${ui.icon('chevron', 14)}</a>` : '<span class="home-plan__go" aria-hidden="true"></span>'}
     </li>`;
     const fxItems = (p.fixed.items || []);
-    const svName = p.saving.source === 'goals' ? (p.saving.items.map((x) => x.name).join(', ') || 'mục tiêu') : p.saving.source === 'formula' ? 'theo công thức' : 'chưa đặt';
+    const svName = p.saving.source === 'goals' ? (p.saving.items.map((x) => x.name).join(', ') || 'mục tiêu') : p.saving.source === 'formula' ? 'theo công thức' : p.saving.source === 'amount' ? 'số tiền mỗi tháng' : 'chưa đặt';
     const fixedList = fxItems.length ? `<details class="home-plan__fx"><summary>Xem ${fxItems.length} khoản cố định</summary><ul>
       ${fxItems.map((x) => `<li><span>${escapeHTML(x.name)}${x.due ? ` · ${dm(x.due)}` : x.monthly ? '' : ' · trích quỹ'}</span><span class="money">${moneyShort(x.amount)}</span><span class="home-plan__st ${x.paid ? 'is-paid' : ''}">${x.paid ? 'đã trả' : 'chưa trả'}</span></li>`).join('')}</ul></details>` : '';
     const noInc = h.status === 'no-income';
+    // PAYCYCLE_YCPT §3, §5: mời bật kỳ lương (sổ cũ), giai đoạn học thói quen, đủ dữ liệu → đề xuất theo thói quen
+    let sug = null, hs = null;
+    try { sug = has(store, 'payCycleSuggest') ? store.payCycleSuggest() : null; } catch { sug = null; }
+    try { hs = has(store, 'habitStatus') ? store.habitStatus(now) : null; } catch { hs = null; }
+    const habitReadyAsk = hs?.ready && !(has(store, 'meta') && store.meta().habitProposalSeen);
+    const nextKy = sug && has(store, 'budgetPeriod') ? store.budgetPeriod(ymAdd(ymd(now).slice(0, 7), Number(ymd(now).slice(8)) >= sug.day ? 0 : -1), { payday: sug.day }) : null;
     const box = document.createElement('div');
     box.className = 'home-plan';
     box.innerHTML = `
+      ${sug ? `<div class="home-plan__ask" role="group" aria-label="Tháng chi tiêu theo kỳ lương">
+        <p>Lương về <b>ngày ${sug.day}</b>. Tính tháng chi tiêu từ ngày nhận lương${nextKy ? ` (kỳ ${dm(nextKy.from)}–${dm(nextKy.to)})` : ''}?</p>
+        <div class="home-plan__ask-acts"><button type="button" class="btn btn--soft btn--sm" data-paycycle="payday">Tính theo kỳ lương</button>
+          <button type="button" class="btn btn--ghost btn--sm" data-paycycle="calendar">Giữ tháng dương lịch</button></div></div>` : ''}
+      ${hs?.learning ? `<p class="home-plan__learn">🌱 Kipi đang học thói quen chi tiêu của bạn · ngày ${hs.day}/${hs.total}</p>` : ''}
+      ${habitReadyAsk ? `<a class="home-plan__learn is-ready" href="#/budgets?habit=1" data-close>✨ Đã đủ 2 tháng dữ liệu — xem đề xuất hạn mức theo thói quen của bạn ${ui.icon('chevron', 14)}</a>` : ''}
       ${noInc ? `<p class="home-plan__empty">Chưa có thu nhập nền tháng này. Nhập thu nhập để Kipi tính phần chi linh hoạt mỗi ngày.</p>
         <a class="btn btn--soft btn--block" href="#/profile?section=incomes" data-close>Nhập thu nhập nền</a>` : `
       <ul class="home-plan__list">
@@ -688,10 +711,10 @@ export function render(root, ctx) {
         ${line('Thu nhập nền', p.incomeBase, { href: '#/profile?section=incomes' })}
         ${line(`Cố định (${fxItems.length} khoản)`, p.fixed.total, { sign: '− ', href: '#/recurring', sub: p.fixed.fund ? `gồm trích quỹ ${moneyShort(p.fixed.fund)}` : '' })}
         ${line('Để dành', p.saving.total, { sign: '− ', href: '#/goals', sub: svName })}`}
-        ${line('Chi linh hoạt tháng', p.flexMonth - (p.boost || 0), { sign: '= ', cls: 'is-total' })}
+        ${line(p.payday ? 'Chi linh hoạt cả kỳ' : 'Chi linh hoạt tháng', p.flexMonth - (p.boost || 0), { sign: '= ', cls: 'is-total' })}
         ${line(`Mỗi ngày (÷${p.days})`, r1k(p.dailyNorm), { cls: 'is-sub' })}
         ${line('Thưởng đã chia "Để tiêu"', p.boost || 0, { sign: p.boost ? '+ ' : '', cls: 'is-sub' })}
-        ${p.start > `${p.ym}-01` ? line(`Kỳ này (từ ${dm(p.start)})`, p.flexPeriod, { cls: 'is-sub' }) : ''}
+        ${p.start > (p.from || `${p.ym}-01`) ? line(`Kỳ này (từ ${dm(p.start)})`, p.flexPeriod, { cls: 'is-sub' }) : ''}
       </ul>
       ${h.status === 'short' ? `<p class="home-plan__warn">Thu nền chưa đủ cho cố định + để dành (thiếu ${moneyShort(p.shortBy)}). Xem lại khoản cố định hoặc mức để dành.</p>` : ''}
       ${fixedList}
@@ -704,13 +727,95 @@ export function render(root, ctx) {
       </div>`}
       <div class="home-plan__extra">${monthCardHTML(p.ym, now)}${jarsHTML()}</div>
       ${noInc ? '' : '<a class="btn btn--outline btn--block home-plan__edit" href="#/budgets" data-close>Sửa kế hoạch</a>'}`;
-    const sh = ui.sheet({ title: `Kế hoạch ${monthLabel(p.ym).toLowerCase()}`, content: box });
+    const sh = ui.sheet({ title: p.payday ? `Kế hoạch ${String(p.label || '').toLowerCase()}` : `Kế hoạch ${monthLabel(p.ym).toLowerCase()}`, content: box });
     box.querySelectorAll('a[href]').forEach((a) => a.addEventListener('click', () => sh.close()));
+    box.querySelectorAll('[data-paycycle]').forEach((b) => b.addEventListener('click', () => {
+      store.setPayCycle(b.dataset.paycycle);
+      sh.close();
+      ui.toast(b.dataset.paycycle === 'payday' ? `Đã tính tháng chi tiêu từ ngày ${sug.day}` : 'Giữ tháng dương lịch. Đổi lại ở Cài đặt → Dữ liệu', { type: 'ok' });
+    }));
     box.querySelectorAll('[data-mult]').forEach((b) => b.addEventListener('click', () => {
       store.saveSettings({ dailyCapMult: Number(b.dataset.mult) });
       box.querySelectorAll('[data-mult]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       ui.toast(`Mức hôm nay tối đa ${b.textContent} định mức`, { type: 'ok' });
     }));
+  }
+
+  // ---------------------------------------------------------------- "Từ nay tới kỳ lương sau" (PAYCYCLE_YCPT §4)
+  function tlIcon(it) {
+    if (it.kind === 'in') { const x = incomeById(it.id); return x?.icon || INCOME_ICON[x?.incomeKind] || '💼'; }
+    const r = has(store, 'recurring') ? store.recurring(it.id) : null;
+    return r?.icon || store.category?.(it.categoryId)?.icon || '🔁';
+  }
+  function tlRowHTML(it) {
+    const inc = it.kind === 'in';
+    const when = it.late ? '<span class="home-tl__flag is-late">quá hạn</span>' : it.daysLeft === 0 ? '<span class="home-tl__flag">hôm nay</span>' : it.remind ? '<span class="home-tl__flag">sắp tới</span>' : '';
+    const bal = it.balance == null ? '' : `${it.short ? 'thiếu' : 'còn'} ~${moneyShort(Math.abs(r1k(it.balance)))}`;
+    const note = inc ? (it.unsure ? 'chưa chắc, chưa cộng' : !it.counted ? (it.main ? 'mở kỳ mới' : 'đã tính trong tiền của kỳ') : '') : '';
+    const sub = [when, escapeHTML(bal), note].filter(Boolean).join(' · ');
+    const d = toDate(it.date);
+    return `<li class="home-tl__row${inc ? ' is-in' : ''}${it.short ? ' is-short' : ''}${it.late ? ' is-late' : ''}">
+      <span class="home-tl__date" aria-hidden="true"><b>${d.getDate()}</b><small>th${d.getMonth() + 1}</small></span>
+      <span class="home-tl__main"><span class="home-tl__name"><span aria-hidden="true">${escapeHTML(tlIcon(it))}</span> ${escapeHTML(it.name || (inc ? 'Khoản thu' : 'Khoản chi'))}</span>
+        ${sub ? `<span class="home-tl__sub">${sub}</span>` : ''}</span>
+      <span class="home-tl__amt money${inc ? ' amt-thu' : ''}">${inc ? '+' : '−'}${it.varies ? '~' : ''}${moneyShort(it.amount)}</span>
+    </li>`;
+  }
+  function tlAlertHTML(tl) {
+    if (tl.firstShort) return `<p class="home-tl__alert is-warn">⚠️ ${dm(tl.firstShort.date)} có thể thiếu ~${moneyShort(r1k(-tl.firstShort.balance) || 1000)} khi trả ${escapeHTML(tl.firstShort.name)}. Để riêng từ bây giờ hoặc dời khoản chưa gấp.</p>`;
+    const rv = tl.reserve;
+    if (rv && rv.amount > 0) {
+      const isToday = rv.date === ymd(new Date());
+      return `<p class="home-tl__alert">💡 ${isToday ? 'Hôm nay nhận lương' : `Nhận lương ${dm(rv.date)}`}: nên để riêng <b class="money">${moneyShort(rv.amount)}</b> cho ${rv.count} khoản cố định trong kỳ${rv.fund > 0 ? ` (+ trích quỹ ${moneyShort(rv.fund)})` : ''}.</p>`;
+    }
+    return '';
+  }
+  function timelineHTML(tl) {
+    const n = tl.items.length;
+    const top = tl.items.slice(0, 3);
+    const sub = tl.nextPay ? `lương về ${dm(tl.nextPay.date)}` : `hết kỳ ${dm(tl.to)}`;
+    return `<section class="home-sec-wrap home-tl-wrap" aria-label="Từ nay tới kỳ lương sau">
+      <div class="home-sec"><h2 class="section-title">Từ nay tới kỳ lương sau <small class="home-sec__sub">${sub}</small></h2>
+        ${n > 3 || tl.reserve ? `<a class="home-link" href="#" data-tl-all>Xem hết${n > 3 ? ` (${n})` : ''} ${ui.icon('chevron', 14)}</a>` : ''}</div>
+      <div class="card home-tl">
+        ${tlAlertHTML(tl)}
+        ${top.length ? `<ol class="home-tl__list">${top.map(tlRowHTML).join('')}</ol>` : '<p class="home-tl__empty">Không có khoản chi định kỳ nào trước kỳ lương sau.</p>'}
+      </div>
+    </section>`;
+  }
+  function openTimeline() {
+    const now = new Date();
+    let tl = TL;
+    try { tl = store.payTimeline({ now }); } catch (e) { console.warn(e); }
+    if (!tl) return;
+    const basis = tl.basis === 'wallets' ? `Số dư dự kiến tính từ số dư các ví tiêu được (${moneyShort(tl.startBalance)}), trừ chi tiêu hằng ngày ~${moneyShort(r1k(tl.dailySpend))}/ngày.`
+      : tl.basis === 'period' ? `Chưa nhập số dư ví nên Kipi tính theo tiền của kỳ: phần linh hoạt còn lại + các khoản sắp trả (${moneyShort(tl.startBalance)}), trừ chi tiêu hằng ngày ~${moneyShort(r1k(tl.dailySpend))}/ngày.`
+      : 'Nhập thu nhập nền hoặc số dư ví để Kipi tính số dư dự kiến sau mỗi mốc.';
+    const rv = tl.reserve;
+    const outIds = [...new Set(tl.items.filter((i) => i.kind === 'out').map((i) => i.id))];
+    const box = document.createElement('div');
+    box.className = 'home-tl-sheet';
+    box.innerHTML = `
+      ${tlAlertHTML(tl)}
+      ${tl.items.length ? `<ol class="home-tl__list">${tl.items.map(tlRowHTML).join('')}</ol>` : '<p class="home-tl__empty">Không có khoản chi định kỳ nào trước kỳ lương sau.</p>'}
+      ${rv && rv.items.length ? `<details class="home-plan__fx home-tl__rv"><summary>Kỳ ${dm(rv.date)}–${dm(rv.periodTo)}: ${rv.count} khoản cố định · ${moneyShort(rv.amount)}</summary><ul>
+        ${rv.items.map((x) => `<li><span>${escapeHTML(x.name)} · ${dm(x.date)}</span><span class="money">${moneyShort(x.amount)}</span><span></span></li>`).join('')}</ul></details>` : ''}
+      <p class="home-tl__basis">${escapeHTML(basis)}</p>
+      <div class="home-tl__acts">
+        ${outIds.length && has(store, 'icsFor') ? '<button type="button" class="btn btn--soft btn--block" data-tl-ics>📅 Thêm các khoản vào Lịch điện thoại</button>' : ''}
+        <a class="btn btn--ghost btn--block" href="#/recurring" data-close>Khoản định kỳ</a>
+        ${tl.basis !== 'wallets' ? '<a class="btn btn--ghost btn--block" href="#/accounts" data-close>Nhập số dư ví để dự báo sát hơn</a>' : ''}
+      </div>`;
+    const sh = ui.sheet({ title: tl.nextPay ? `Từ nay tới lương ${dm(tl.nextPay.date)}` : `Từ nay tới ${dm(tl.to)}`, content: box });
+    box.querySelectorAll('a[href]').forEach((a) => a.addEventListener('click', () => sh.close()));
+    box.querySelector('[data-tl-ics]')?.addEventListener('click', () => {
+      try {
+        const blob = new Blob([store.icsFor(outIds)], { type: 'text/calendar;charset=utf-8' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'kipi-nhac-han.ics';
+        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        ui.toast('Đã tải file lịch. Mở file để thêm vào Lịch điện thoại', { type: 'ok', duration: 4500 });
+      } catch (e) { console.error(e); ui.toast('Chưa tạo được file lịch', { type: 'err' }); }
+    });
   }
 
   /** Nhập thẳng ngân sách linh hoạt tháng khi chưa có thu nhập (budgets total kind 'flex'). */
