@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "sample": false,
-  "generatedAt": "2026-12-26T22:43:02+07:00",
-  "date": "2026-12-26",
+  "generatedAt": "2026-12-27T12:28:43+07:00",
+  "date": "2026-12-27",
   "indicators": [
     {
       "id": "lai-suat-12t",
@@ -69,9 +69,9 @@
       "unit": "VND/USD",
       "buy": 25690,
       "sell": 26100,
-      "change": null,
-      "changePct": null,
-      "asOf": "2026-12-26T22:33:48+07:00",
+      "change": 0,
+      "changePct": 0,
+      "asOf": "2026-12-27T12:27:15+07:00",
       "source": {
         "name": "Vietcombank",
         "url": "https://www.vietcombank.com.vn/vi-VN/KHCN/Cong-cu-tien-ich/Ty-gia"
@@ -81,25 +81,25 @@
     {
       "id": "btc",
       "name": "Bitcoin (BTC)",
-      "value": 49323,
+      "value": 49187,
       "unit": "USD",
-      "change": 34.5,
-      "changePct": 0.07,
-      "asOf": "2026-12-26T22:42:59+07:00",
+      "change": 249.58,
+      "changePct": 0.51,
+      "asOf": "2026-12-27T12:28:28+07:00",
       "source": {
         "name": "CoinGecko",
         "url": "https://www.coingecko.com/"
       },
-      "note": "Biến động 24 giờ. Khoảng 1.282 triệu đồng."
+      "note": "Biến động 24 giờ. Khoảng 1.278 triệu đồng."
     },
     {
       "id": "eth",
       "name": "Ethereum (ETH)",
-      "value": 1573.4,
+      "value": 1576.89,
       "unit": "USD",
-      "change": 5.33,
-      "changePct": 0.34,
-      "asOf": "2026-12-26T22:42:59+07:00",
+      "change": 18.24,
+      "changePct": 1.17,
+      "asOf": "2026-12-27T12:28:28+07:00",
       "source": {
         "name": "CoinGecko",
         "url": "https://www.coingecko.com/"
@@ -109,84 +109,84 @@
   ],
   "news": [
     {
-      "title": "Chợ Bến Thành thiếu chỗ đậu xe, phường tìm phương án tháo gỡ",
-      "summary": null,
-      "category": "kinh-te",
-      "source": {
-        "name": "Tuổi Trẻ",
-        "url": "https://tuoitre.vn/cho-ben-thanh-thieu-cho-dau-xe-phuong-tim-phuong-an-thao-go-10026122621022926.htm"
-      },
-      "publishedAt": "2026-12-27T04:16:00+07:00"
-    },
-    {
-      "title": "Nhiều địa phương miền Tây đồng loạt cấm nhân nuôi đuông dừa",
-      "summary": null,
-      "category": "kinh-te",
-      "source": {
-        "name": "Tuổi Trẻ",
-        "url": "https://tuoitre.vn/duong-dua-nguy-hiem-ra-sao-ma-nhieu-dia-phuong-mien-tay-cam-nhan-nuoi-100261226173825069.htm"
-      },
-      "publishedAt": "2026-12-27T02:03:00+07:00"
-    },
-    {
-      "title": "Tư vấn Incheon: Long Thành hướng tới hành trình bay 'ít giấy tờ hơn, thủ tục nhanh hơn'",
-      "summary": null,
-      "category": "kinh-te",
-      "source": {
-        "name": "Tuổi Trẻ",
-        "url": "https://tuoitre.vn/tu-van-incheon-long-thanh-huong-toi-hanh-trinh-bay-it-giay-to-hon-thu-tuc-nhanh-hon-100261226175014065.htm"
-      },
-      "publishedAt": "2026-12-27T01:43:00+07:00"
-    },
-    {
-      "title": "HNX chuyển cổ phiếu sang HOSE: Bạn đã biết về Prime Board và Standard Board?",
-      "summary": null,
-      "category": "chung-khoan",
-      "source": {
-        "name": "Vietstock",
-        "url": "http://vietstock.vn/2026/12/hnx-chuyen-co-phieu-sang-hose-ban-da-biet-ve-prime-board-va-standard-board-830-1528089.htm"
-      },
-      "publishedAt": "2026-12-26T21:02:00+07:00"
-    },
-    {
-      "title": "VN-Index mất mốc 1,600 dưới sức ép lan rộng, THD, BAB kéo HNX-Index trước khi chuyển sàn",
-      "summary": null,
-      "category": "chung-khoan",
-      "source": {
-        "name": "Vietstock",
-        "url": "http://vietstock.vn/2026/12/vn-index-mat-moc-1600-duoi-suc-ep-lan-rong-thd-bab-keo-hnx-index-truoc-khi-chuyen-san-830-1528079.htm"
-      },
-      "publishedAt": "2026-12-26T20:30:00+07:00"
-    },
-    {
-      "title": "Bộ Tài chính muốn từng bước khôi phục thuế với xăng dầu",
+      "title": "Đồ chơi AI bội thu ở Trung Quốc",
       "summary": null,
       "category": "kinh-te",
       "source": {
         "name": "VnExpress",
-        "url": "https://vnexpress.net/bo-tai-chinh-muon-tung-buoc-khoi-phuc-thue-voi-xang-dau-5160311.html"
+        "url": "https://vnexpress.net/do-choi-ai-boi-thu-o-trung-quoc-5160641.html"
       },
-      "publishedAt": "2026-12-26T17:35:38+07:00"
+      "publishedAt": "2026-12-27T11:48:13+07:00"
     },
     {
-      "title": "Miza (MZG) được UBCKNN thông báo đã nhận đầy đủ hồ sơ chào bán cổ phiếu riêng lẻ, tăng nguồn lực cho phát triển dài hạn",
+      "title": "Hai ngân hàng đầu tiên được cấp phép ở trung tâm tài chính",
+      "summary": null,
+      "category": "kinh-te",
+      "source": {
+        "name": "VnExpress",
+        "url": "https://vnexpress.net/hai-ngan-hang-dau-tien-duoc-cap-phep-o-trung-tam-tai-chinh-5160651.html"
+      },
+      "publishedAt": "2026-12-27T11:07:31+07:00"
+    },
+    {
+      "title": "Tin tức sáng 27-12: Một doanh nghiệp bất động sản chi hơn 11.000 tỉ đồng mua lại trái phiếu trước hạn",
+      "summary": null,
+      "category": "chung-khoan",
+      "source": {
+        "name": "Tuổi Trẻ",
+        "url": "https://tuoitre.vn/tin-tuc-sang-27-12-mot-doanh-nghiep-bat-dong-san-chi-hon-11000-ti-dong-mua-lai-trai-phieu-truoc-han-100261226164044347.htm"
+      },
+      "publishedAt": "2026-12-27T11:01:00+07:00"
+    },
+    {
+      "title": "Vàng có thể trở lại mốc 5.000 USD/ounce năm 2027: Vì sao các ngân hàng lớn vẫn đặt cược vào kim loại quý?",
+      "summary": null,
+      "category": "vang",
+      "source": {
+        "name": "CafeF",
+        "url": "https://cafef.vn/vang-co-the-tro-lai-moc-5000-usd-ounce-nam-2027-vi-sao-cac-ngan-hang-lon-van-dat-cuoc-vao-kim-loai-quy-188261227093218503.chn"
+      },
+      "publishedAt": "2026-12-27T10:59:00+07:00"
+    },
+    {
+      "title": "Công ty vận tải đường sắt đặt mục tiêu doanh thu hơn 6.300 tỷ đồng: Áp lực tăng trưởng trong cuộc đua logistics",
+      "summary": null,
+      "category": "kinh-te",
+      "source": {
+        "name": "CafeF",
+        "url": "https://cafef.vn/cong-ty-van-tai-duong-sat-dat-muc-tieu-doanh-thu-hon-6300-ty-dong-ap-luc-tang-truong-trong-cuoc-dua-logistics-188261227093546932.chn"
+      },
+      "publishedAt": "2026-12-27T09:35:00+07:00"
+    },
+    {
+      "title": "Lưu ý việc cổ phiếu 'chuyển nhà'",
       "summary": null,
       "category": "chung-khoan",
       "source": {
         "name": "CafeF",
-        "url": "https://cafef.vn/miza-mzg-duoc-ubcknn-thong-bao-da-nhan-day-du-ho-so-chao-ban-co-phieu-rieng-le-tang-nguon-luc-cho-phat-trien-dai-han-188261226164204053.chn"
+        "url": "https://cafef.vn/luu-y-viec-co-phieu-chuyen-nha-188261227092925136.chn"
       },
-      "publishedAt": "2026-12-26T16:41:00+07:00"
+      "publishedAt": "2026-12-27T09:29:00+07:00"
     },
     {
-      "title": "Viconship muốn mua 49% vốn một công ty bất động sản tại Hải Phòng",
+      "title": "Green SM tích hợp dịch vụ gọi xe trên VNeID",
       "summary": null,
-      "category": "bat-dong-san",
+      "category": "kinh-te",
       "source": {
-        "name": "CafeF",
-        "url": "https://cafef.vn/viconship-muon-mua-49-von-mot-cong-ty-bat-dong-san-tai-hai-phong-188261226161106686.chn"
+        "name": "VnExpress",
+        "url": "https://vnexpress.net/green-sm-tich-hop-dich-vu-goi-xe-tren-vneid-5160628.html"
       },
-      "publishedAt": "2026-12-26T16:41:00+07:00"
+      "publishedAt": "2026-12-27T09:00:00+07:00"
+    },
+    {
+      "title": "Phân tích kỹ thuật chứng khoán Việt Nam: Tuần 28-31/12/2026",
+      "summary": null,
+      "category": "chung-khoan",
+      "source": {
+        "name": "Vietstock",
+        "url": "http://vietstock.vn/2026/12/phan-tich-ky-thuat-chung-khoan-viet-nam-tuan-28-31122026-585-1527921.htm"
+      },
+      "publishedAt": "2026-12-27T07:30:00+07:00"
     }
   ],
   "weekly": null,
