@@ -46,16 +46,39 @@ const showTeaser = (store) => store?.settings?.().marketOnHome !== false;
  * HTML thẻ "Thị trường hôm nay" cho cuối Trang chủ. Gọi đồng bộ trong lúc vẽ Trang chủ:
  * có dữ liệu trong bộ nhớ thì trả thẻ đầy đủ, chưa có thì trả khung ẩn rồi tự điền khi tải xong.
  */
-export function marketTeaser({ store } = {}) {
+export function marketTeaser({ store, compact = false } = {}) {
   if (store && !showTeaser(store)) return '';
-  if (memo?.data) return teaserHTML(memo);
+  const html = compact ? compactHTML : teaserHTML;
+  if (memo?.data) return html(memo);
   loadMarket().then((r) => {
     document.querySelectorAll('[data-market-teaser]').forEach((el) => {
       if (!r.data) { el.remove(); return; }
-      el.outerHTML = teaserHTML(r);
+      el.outerHTML = html(r);
     });
   });
-  return '<section class="mk-teaser-wrap" data-market-teaser hidden aria-hidden="true"></section>';
+  return `<section class="mk-teaser-wrap${compact ? ' mk-teaser-wrap--compact' : ''}" data-market-teaser hidden aria-hidden="true"></section>`;
+}
+
+/** Thu gọn 1 dòng cho Trang chủ (YCPT màn chính §4.1 khối 8): "USD 26.100 · Bitcoin $49.323 ▲0,07% ›". Chỉ chỉ số có số. */
+function compactHTML({ data, fromCache }) {
+  if (!data) return '';
+  const items = teaserItems(data, ['usd-vnd', 'vang-sjc', 'btc', 'vnindex', 'lai-suat-12t', 'eth']);
+  if (!items.length) return '';
+  const st = statusLine(data, new Date(), { fromCache });
+  const SHORT = { ...SHORT_NAME, btc: 'BTC', eth: 'ETH', 'vang-sjc': 'Vàng', 'lai-suat-12t': 'Lãi 12T' };
+  const parts = items.map((i) => {
+    const pct = i.changePct != null ? `${arrow(i.changePct > 0 ? 'up' : i.changePct < 0 ? 'down' : '')}${fmtNum(Math.abs(i.changePct), 2)}%` : '';
+    const dir = i.changePct > 0 ? 'up' : i.changePct < 0 ? 'down' : 'flat';
+    return `<span class="mk-line__item"><span class="mk-line__name">${esc(SHORT[i.id] || i.name)}</span> ${esc(formatValue(i))}${pct ? ` <span class="mk-chg mk-chg--${dir}">${esc(pct)}</span>` : ''}</span>`;
+  });
+  const when = st.offline ? `bản ${shortDate(data.date)}` : st.stale ? `bản ${shortDate(data.date)}` : 'hôm nay';
+  return `<section class="mk-teaser-wrap mk-teaser-wrap--compact" aria-label="Thị trường ${esc(when)}">
+    <a class="mk-line" href="#/market">
+      <span class="mk-line__row">${parts.join('<span class="mk-line__dot" aria-hidden="true">·</span>')}</span>
+      <span class="mk-line__when${st.stale ? ' is-stale' : ''}">${esc(when)}</span>
+      <svg class="mk-line__chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+    </a>
+  </section>`;
 }
 
 function teaserHTML({ data, fromCache }) {
