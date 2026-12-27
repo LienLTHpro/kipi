@@ -1,28 +1,315 @@
-// Trang chủ bản 2 (docs/PRODUCT_V2.md 8.2): thoáng — hôm nay tiêu được bao nhiêu, mic, việc sắp đến hạn,
-// 1 gợi ý duy nhất, 3 khoản gần đây, các hũ thu gọn 1 dòng. Không hiện khối rỗng.
+// Trang chủ "mở là thấy" (docs/ba/HOME_DASHBOARD_YCPT.md §4): Hôm nay còn tiêu được (số to duy nhất) → Tuần này · Tháng này · Để dành
+// → Ngân sách theo khoản (top 5) → 1 gợi ý có số → Gõ · Ảnh · Dán → Sắp đến hạn / Chia thưởng → Gần đây → Thị trường 1 dòng.
+// Số liệu chỉ lấy từ store.homeSummary() (Gói Lõi). Store cũ chưa có thì dùng bản dự phòng tại chỗ theo đúng công thức YCPT §3.
 import { money, moneyShort, dateLabel, greeting, monthLabel, escapeHTML } from '../format.js';
 import { upcomingOf, monthPlanOf, warningText, cautiousOf, inSplit, isBaseSrc } from './reports.js';
 import { marketTeaser } from './market.js';
+import * as SCH from '../schedule.js';
+import { incomeBaseOf } from '../data/presets.js';
 
 const WD = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const has = (store, fn) => typeof store[fn] === 'function';
+const has = (store, fn) => typeof store?.[fn] === 'function';
 const INCOME_ICON = { luong: '💼', thuong: '🎁', 'luong-13': '🧧', 'phu-cap': '🍱', 'lam-them': '✨', 'kinh-doanh': '🏪', 'cho-thue': '🏠', 'lai-co-tuc': '📈', 'luong-huu': '👵', 'duoc-cho': '💝', khac: '🪙' };
 let lastHero = null;     // để số tiền "đếm" nhẹ khi đổi
-let bootDone = false;
-let jarsOpen = false;    // chạy tự ghi định kỳ / chụp tháng 1 lần mỗi phiên (dự phòng nếu app.js chưa gọi)
+let bootDone = false;    // chạy tự ghi định kỳ / chụp tháng 1 lần mỗi phiên (dự phòng nếu app.js chưa gọi)
 
-/** ISO week key: 2026-W52 */
-function weekKey(d) {
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const day = t.getUTCDay() || 7;
-  t.setUTCDate(t.getUTCDate() + 4 - day);
-  const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
-  return `${t.getUTCFullYear()}-W${pad(Math.ceil(((t - y0) / 86400000 + 1) / 7))}`;
+// ================================================================ Dự phòng số liệu (YCPT §3, §5.1) khi store chưa có homeSummary
+const toDate = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (s, k) => { const d = toDate(s); d.setDate(d.getDate() + k); return ymd(d); };
+const dayDiff = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
+const dimOf = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(y, m, 0).getDate(); };
+const r1k = (n) => Math.round((Number(n) || 0) / 1000) * 1000;
+const dm = (s) => `${Number(s.slice(8, 10))}/${Number(s.slice(5, 7))}`;
+const ymAdd = (ym, k) => { const [y, m] = ym.split('-').map(Number); const i = y * 12 + (m - 1) + k; return `${Math.floor(i / 12)}-${pad((i % 12) + 1)}`; };
+const FIXED_CATS = ['nha-cua', 'hoa-don', 'bao-hiem', 'tra-no'];
+/** Mẫu gia đình Việt (YCPT §3.4) cho người mới: tỷ lệ trên ngân sách linh hoạt tháng. Phần dư vào "Khác". */
+const FLEX_SPLIT = [
+  { id: 'an-uong', name: 'Ăn uống & đi chợ', icon: '🍚', cats: ['an-uong', 'di-cho'], pct: 40 },
+  { id: 'mua-sam', name: 'Mua sắm', icon: '🛍️', cats: ['mua-sam', 'lam-dep'], pct: 12 },
+  { id: 'di-lai', name: 'Đi lại', icon: '🛵', cats: ['di-lai'], pct: 10 },
+  { id: 'con-cai', name: 'Con cái', icon: '🧒', cats: ['con-cai', 'hoc-tap'], pct: 10 },
+  { id: 'hieu-hi', name: 'Hiếu hỉ, biếu', icon: '🎁', cats: ['hieu-hi', 'phung-duong', 'tho-cung', 'tu-thien'], pct: 8 },
+  { id: 'giai-tri', name: 'Giải trí', icon: '🎬', cats: ['giai-tri'], pct: 8 },
+  { id: 'suc-khoe', name: 'Sức khỏe', icon: '💊', cats: ['suc-khoe'], pct: 5 },
+];
+const KHAC_PCT = 7;
+
+function eff(store, t) { return has(store, 'effectiveAmount') ? Number(store.effectiveAmount(t)) || 0 : Number(t.amount) || 0; }
+function budgetStartOf(store, now) {
+  const s = store.settings();
+  if (s.budgetStart) return s.budgetStart;
+  const txs = store.transactions();
+  if (txs.length) return txs.reduce((a, t) => (t.date < a ? t.date : a), txs[0].date);
+  const on = has(store, 'meta') ? store.meta()?.onboardedAt : null;
+  return on ? String(on).slice(0, 10) : ymd(now);
 }
+/** L(a,b): chi linh hoạt (bỏ khoản cố định/định kỳ, bỏ phần trả từ thưởng đã chia) + phần trả chênh của khoản cố định. */
+function flexSpentFb(store, from, to, cats = null) {
+  if (!from || !to || to < from) return 0;
+  const recs = has(store, 'recurrings') ? store.recurrings() : [];
+  let sum = 0;
+  for (const t of store.transactions({ from, to })) {
+    if (t.type !== 'chi' || t.categoryId === 'tiet-kiem') continue;
+    if (t.fromTxId && t.input === 'allocation') continue;
+    if (cats && !cats(t.categoryId)) continue;
+    const n = Number(t.spreadMonths);
+    const a = eff(store, t) / (Number.isInteger(n) && n >= 2 ? n : 1);
+    if (t.recurringId || t.fixed) {
+      const r = t.recurringId ? recs.find((x) => x.id === t.recurringId) : null;
+      if (r && Number(r.amount) > 0) sum += Math.max(0, a - Number(r.amount));
+      continue;
+    }
+    sum += a;
+  }
+  return Math.round(sum);
+}
+function incomesOf(store) {
+  try { return has(store, 'incomes') ? store.incomes() : (store.profile?.().incomes || []); } catch { return []; }
+}
+export function budgetPlanFb(store, ym, now = new Date()) {
+  const s = store.settings();
+  const today = ymd(now);
+  const days = dimOf(ym), first = `${ym}-01`, last = `${ym}-${pad(days)}`;
+  const bs = budgetStartOf(store, now);
+  const start = bs > first ? bs : first;
+  // B: nguồn nền có hiệu lực trong tháng (startDate ≤ cuối tháng) — sửa N6
+  const incs = incomesOf(store);
+  const ref = today < first ? first : today > last ? last : today;
+  const ib = incs.length ? incomeBaseOf(incs.filter((x) => !x.startDate || x.startDate <= last), { today: ref }) : Number(s.monthlyIncome) || 0;
+  let logged = 0, boost = 0;
+  if (has(store, 'spendPlan')) { try { const sp = store.spendPlan(ym, now); logged = (Number(sp.incomeLogged) || 0) - (Number(sp.extraLogged) || 0); boost = Number(sp.boost) || 0; } catch { /* bỏ qua */ } }
+  const incomeBase = Math.max(ib, logged);
+  // Fx: khoản hằng tháng theo lịch + phần trích quỹ của khoản theo kỳ, trừ cả tháng
+  const recs = has(store, 'recurrings') ? store.recurrings({ active: true }) : [];
+  const items = [];
+  for (const r of recs) {
+    if (r.type === 'thu' || r.categoryId === 'tiet-kiem' || !(Number(r.amount) > 0)) continue;
+    if (r.endDate && r.endDate < first) continue;
+    if (r.startDate && r.startDate > last) continue;
+    const amount = Math.round(SCH.perMonth({ ...r, endDate: null }, { today: first }));
+    if (!amount) continue;
+    let due = null;
+    try { due = SCH.dueDates({ ...r, startDate: null }, first, last)[0] || null; } catch { /* bỏ qua */ }
+    const paidTx = store.transactions({ from: first, to: last, recurringId: r.id });
+    const paidAmount = Math.round(paidTx.reduce((a, t) => a + eff(store, t), 0));
+    items.push({ id: r.id, name: r.name, due, amount, paid: paidTx.length > 0 || (due && start > due), paidAmount, monthly: SCH.isMonthly(r), categoryId: r.categoryId });
+  }
+  const fixedTotal = items.reduce((a, x) => a + x.amount, 0);
+  // Sv: mục tiêu đang chạy → hũ tiết kiệm của công thức (trừ trả nợ đã nằm trong cố định) → 0
+  const goals = has(store, 'goals') ? store.goals({ status: 'active' }) : [];
+  let saving = { total: 0, source: 'none', items: [] };
+  const gi = goals.filter((g) => Number(g.monthlyNeed) > 0).map((g) => ({ id: g.id, name: g.title, amount: Math.round(Number(g.monthlyNeed)) }));
+  if (gi.length) saving = { total: gi.reduce((a, x) => a + x.amount, 0), source: 'goals', items: gi };
+  else if (incomeBase > 0) {
+    const f = store.activeFormula?.();
+    const jars = (f?.buckets || []).filter((b) => (has(store, 'isSavingBucket') && store.isSavingBucket(b)) || (b.categoryIds || []).includes('tiet-kiem'));
+    let tot = 0; const its = [];
+    for (const b of jars) {
+      let v = has(store, 'budgetFor') ? Number(store.budgetFor(b, incomeBase)) || 0 : 0;
+      if ((b.categoryIds || []).includes('tra-no')) v = Math.max(0, v - items.filter((x) => x.categoryId === 'tra-no').reduce((a, x) => a + x.amount, 0));
+      if (v > 0) { tot += v; its.push({ id: b.id, name: b.name, amount: Math.round(v) }); }
+    }
+    if (tot > 0) saving = { total: Math.round(tot), source: 'formula', items: its };
+  }
+  const capB = (has(store, 'budgets') ? store.budgets() : []).find((b) => b.scope === 'total' && b.period !== 'event' && Number(b.amount) > 0);
+  let status = 'ok', flex0 = 0, shortBy = 0;
+  if (incomeBase <= 0) {
+    if (capB) { status = 'manual'; flex0 = Number(capB.amount); } else status = 'no-income';
+  } else {
+    const raw = incomeBase - fixedTotal - saving.total;
+    flex0 = Math.max(0, raw);
+    if (raw <= 0) { status = 'short'; shortBy = -raw; }
+    if (capB) flex0 = Math.min(flex0, Math.max(0, Number(capB.amount) - (capB.kind === 'flex' ? 0 : fixedTotal)));
+  }
+  const startDay = start <= last ? Number(start.slice(8)) : days + 1;
+  const flexPeriod = Math.round(flex0 * Math.max(0, days - startDay + 1) / days) + boost;
+  return {
+    ym, days, start, daysLeft: today.slice(0, 7) === ym ? days - now.getDate() + 1 : today < first ? days : 0,
+    incomeBase, fixed: { total: fixedTotal, monthly: items.filter((x) => x.monthly).reduce((a, x) => a + x.amount, 0), fund: items.filter((x) => !x.monthly).reduce((a, x) => a + x.amount, 0), items },
+    saving, boost, cap: capB ? Number(capB.amount) : null, flexMonth: flex0 + boost, flexPeriod, dailyNorm: flex0 / days, status, shortBy, _fb: true,
+  };
+}
+function dailyGuideFb(store, plan, now) {
+  const s = store.settings();
+  const today = ymd(now);
+  const capMult = Number(s.dailyCapMult) === 2 ? 2 : 1.5;
+  const d = plan.dailyNorm;
+  const L0 = today > plan.start ? flexSpentFb(store, plan.start, addDays(today, -1)) : 0;
+  const R0 = plan.flexPeriod - L0;
+  const n = Math.max(1, plan.days - now.getDate() + 1);
+  const rawCap = R0 / n;
+  const capped = d > 0 && rawCap > capMult * d;
+  const cap = r1k(Math.max(0, Math.min(rawCap, capMult * d)));
+  const spentToday = flexSpentFb(store, today, today);
+  const leftToday = cap - spentToday;
+  const passed = Math.max(0, dayDiff(plan.start, today));
+  const surplus = Math.round(d * passed - L0);
+  const x = Math.round((0.9 * d) / 50000) * 50000;
+  const extra = Math.round(R0 - x * n);
+  const monthOver = R0 < 0 ? Math.round(-R0) : 0;
+  const level = plan.status === 'no-income' ? 'none' : monthOver ? 'over' : leftToday < 0 || cap < 0.6 * d ? 'tight' : 'ok';
+  return { norm: d, capMult, cap, capped, capSurplus: capped ? Math.round(R0 - n * cap) : 0, spentToday, leftToday, remainingStart: Math.round(R0), daysLeft: n, level, surplus,
+    projected: x > 0 && extra >= 100000 ? { x, extra } : null, monthOver };
+}
+function weekPlanFb(store, plan, now) {
+  const today = ymd(now);
+  const mon = addDays(today, -((now.getDay() + 6) % 7));
+  const sun = addDays(mon, 6);
+  const from = mon > plan.start ? mon : plan.start;
+  const norms = { [plan.ym]: plan.dailyNorm };
+  let budget = 0;
+  for (let dd = from; dd <= sun; dd = addDays(dd, 1)) {
+    const ym = dd.slice(0, 7);
+    if (norms[ym] == null) { try { norms[ym] = budgetPlanFb(store, ym, now).dailyNorm; } catch { norms[ym] = plan.dailyNorm; } }
+    budget += norms[ym];
+  }
+  const spent = flexSpentFb(store, from, sun);
+  const fixedDue = [];
+  for (const r of has(store, 'recurrings') ? store.recurrings({ active: true }) : []) {
+    if (r.type === 'thu' || r.categoryId === 'tiet-kiem' || !(Number(r.amount) > 0)) continue;
+    let ds = []; try { ds = store.dueDates(r, mon, sun); } catch { /* bỏ qua */ }
+    ds.forEach((due) => fixedDue.push({ id: r.id, name: r.name, due, amount: Number(r.amount) }));
+  }
+  return { from: mon, to: sun, start: from, budget: Math.round(budget), spent, left: Math.round(budget - spent), fixedDue: fixedDue.sort((a, b) => (a.due < b.due ? -1 : 1)) };
+}
+/** Chia F cho hạng mục (YCPT §3.4): hạn mức người dùng → trung bình 3 tháng (co cho vừa F) → mẫu gia đình Việt; dư vào "Khác". */
+export function categoryPlanFb(store, plan, now = new Date()) {
+  const F = plan.flexMonth;
+  const today = ymd(now);
+  const first = `${plan.ym}-01`;
+  const last = `${plan.ym}-${pad(plan.days)}`;
+  const to = today < last ? today : last;
+  const groupOf = (cid) => FLEX_SPLIT.find((g) => g.cats.includes(cid))?.id || 'khac';
+  const user = {};
+  for (const b of has(store, 'budgets') ? store.budgets() : []) {
+    if (b.scope !== 'category' || b.period === 'event' || !(Number(b.amount) > 0)) continue;
+    const g = groupOf(b.refId); user[g] = (user[g] || 0) + Number(b.amount);
+  }
+  // trung bình thực tế 3 tháng khi đã có ≥ 30 ngày dữ liệu chi
+  let hist = null;
+  const chi = store.transactions({ type: 'chi' });
+  if (chi.length) {
+    const oldest = chi.reduce((a, t) => (t.date < a ? t.date : a), chi[0].date);
+    const span = dayDiff(oldest, today);
+    if (span >= 30) {
+      const days = Math.min(90, span);
+      const h = {}; let tot = 0;
+      for (const t of store.transactions({ type: 'chi', from: addDays(today, -days), to: addDays(today, -1) })) {
+        if (t.categoryId === 'tiet-kiem' || t.recurringId || (t.fromTxId && t.input === 'allocation')) continue;
+        const g = groupOf(t.categoryId); const a = eff(store, t); h[g] = (h[g] || 0) + a; tot += a;
+      }
+      if (tot > 0) { hist = {}; for (const k of Object.keys(h)) hist[k] = (h[k] / days) * plan.days; }
+    }
+  }
+  const defs = [...FLEX_SPLIT, { id: 'khac', name: 'Khác', icon: '📦', cats: null, pct: KHAC_PCT }];
+  const userTot = Object.values(user).reduce((a, v) => a + v, 0);
+  const rest = Math.max(0, F - userTot);
+  const free = defs.filter((g) => !user[g.id]);
+  const weight = (g) => (hist ? hist[g.id] || 0 : g.pct);
+  const wSum = free.reduce((a, g) => a + weight(g), 0) || 1;
+  const n = Math.max(1, plan.days - now.getDate() + 1);
+  const rows = defs.map((g) => {
+    const src = user[g.id] ? 'user' : hist ? 'history' : 'template';
+    const budget = Math.round(user[g.id] || (rest * weight(g)) / wSum);
+    const inG = g.cats ? (c) => g.cats.includes(c) : (c) => groupOf(c) === 'khac';
+    const spent = flexSpentFb(store, first, to, inG);
+    const left = budget - spent;
+    return { categoryId: g.id, name: g.name, icon: g.icon, budget, spent, left, pct: budget ? spent / budget : spent ? 2 : 0, perDayLeft: left > 0 ? left / n : 0, source: src, auto: false, cats: g.cats };
+  });
+  // làm tròn: dồn phần lệch vào "Khác" để Σ budget = F
+  if (!userTot || userTot <= F) { const diff = F - rows.reduce((a, r) => a + r.budget, 0); const k = rows[rows.length - 1]; k.budget += diff; k.left += diff; k.pct = k.budget ? k.spent / k.budget : 0; k.perDayLeft = k.left > 0 ? k.left / n : 0; }
+  return rows.filter((r) => r.budget > 0 || r.spent > 0);
+}
+function streakFb(store, plan, now) {
+  const today = ymd(now);
+  const d = plan.dailyNorm;
+  if (!(d > 0)) return { days: 0, shown: false };
+  let days = 0;
+  for (let k = 1; k <= 62; k++) {
+    const day = addDays(today, -k);
+    if (day < plan.start) break;
+    if (flexSpentFb(store, day, day) > d) break;
+    days++;
+  }
+  const from7 = addDays(today, -7);
+  const active = new Set(store.transactions({ from: from7, to: addDays(today, -1) }).map((t) => t.date)).size;
+  return { days, shown: days >= 3 && active >= 3 };
+}
+const sortCats = (rows) => [...rows].sort((a, b) => {
+  const ka = a.left < 0 ? 0 : a.pct >= 0.85 ? 1 : 2, kb = b.left < 0 ? 0 : b.pct >= 0.85 ? 1 : 2;
+  if (ka !== kb) return ka - kb;
+  if (ka === 0) return a.left - b.left;
+  if ((a.categoryId === 'khac') !== (b.categoryId === 'khac')) return a.categoryId === 'khac' ? 1 : -1;
+  return b.budget - a.budget;
+});
+function tipFb(store, sum, now) {
+  const { today: g, plan } = sum;
+  if (plan.status === 'no-income' || plan.status === 'short') return null;
+  const end = `${dm(`${plan.ym}-${pad(plan.days)}`)}`;
+  if (g.monthOver) return { key: 'flex-over', icon: '🧭', text: `Tháng này đã vượt ${moneyShort(g.monthOver)} ngân sách linh hoạt. Từ nay tới ${end} chỉ chi thiết yếu nhé.` };
+  const cats = sortCats(sum.categoriesAll || sum.categories || []);
+  const over = cats.find((c) => c.left < 0);
+  if (over) {
+    const donor = cats.filter((c) => c !== over && c.left >= -over.left && c.categoryId !== 'khac').sort((a, b) => b.left - a.left)[0];
+    if (donor) return { key: `cat-over:${over.categoryId}`, icon: '🔁', text: `${over.name} tháng này vượt ${moneyShort(-over.left)}. Lấy ${moneyShort(-over.left)} từ ${donor.name} (còn ${moneyShort(donor.left)})?`, action: { kind: 'move-budget', label: 'Chuyển hạn mức', from: donor.categoryId, to: over.categoryId, amount: -over.left } };
+    return { key: `cat-over:${over.categoryId}`, icon: '🔁', text: `${over.name} tháng này vượt ${moneyShort(-over.left)}. Mấy ngày tới bớt khoản này nhé.` };
+  }
+  const warm = cats.find((c) => c.pct >= 0.85 && c.left > 0);
+  if (warm) return { key: `cat-warn:${warm.categoryId}`, icon: '🟠', text: `${warm.name} còn ${moneyShort(warm.left)} cho ${g.daysLeft} ngày, mỗi ngày ~${moneyShort(r1k(warm.perDayLeft))}.` };
+  if (g.capped && g.capSurplus >= 100000) return { key: 'capped', icon: '🐷', text: `Cuối tháng dư ~${moneyShort(g.capSurplus)} nếu tiêu đúng mức trần. Chuyển để dành nhé.`, action: { kind: 'save-surplus', label: 'Chuyển để dành', amount: g.capSurplus } };
+  if (g.projected) {
+    const isNewStart = plan.start.slice(0, 7) === plan.ym && plan.start > `${plan.ym}-01` && dayDiff(plan.start, ymd(now)) < 7;
+    return { key: 'projected', icon: '💡', text: isNewStart
+      ? `Tiêu ≤ ${moneyShort(g.projected.x)}/ngày thì tới ${end} để dành thêm ~${moneyShort(g.projected.extra)}.`
+      : `Mỗi ngày tiêu ≤ ${moneyShort(g.projected.x)} thì cuối tháng để dành thêm ~${moneyShort(g.projected.extra)}.` };
+  }
+  if (g.surplus < -100000) return { key: 'pace', icon: '🌱', text: `Đang tiêu nhanh hơn định mức ${moneyShort(-g.surplus)}. Mấy ngày tới bớt ~${moneyShort(r1k(-g.surplus / Math.max(1, g.daysLeft)))}/ngày là kịp.` };
+  return null;
+}
+/** Khuôn homeSummary (YCPT §5.1) tính tại chỗ. */
+export function homeSummaryFb(store, now = new Date()) {
+  const ym = ymd(now).slice(0, 7);
+  const plan = budgetPlanFb(store, ym, now);
+  const today = dailyGuideFb(store, plan, now);
+  const week = weekPlanFb(store, plan, now);
+  const first = `${ym}-01`;
+  const monthSpent = flexSpentFb(store, plan.start > first ? plan.start : first, ymd(now));
+  const all = categoryPlanFb(store, plan, now);
+  let done = 0;
+  try { done = Number(store.monthSummary(ym).saved) || 0; } catch { /* bỏ qua */ }
+  const sum = {
+    status: plan.status, plan, today, week,
+    month: { budget: plan.flexPeriod, spent: monthSpent, left: plan.flexPeriod - monthSpent, boost: plan.boost },
+    saving: { planned: plan.saving.total, done },
+    categories: sortCats(all).slice(0, 5), categoriesAll: all, categoriesTotal: all.length,
+    streak: streakFb(store, plan, now), _fb: true,
+  };
+  sum.tip = tipFb(store, sum, now);
+  return sum;
+}
+/** Trang chủ chỉ gọi hàm này: store.homeSummary (Gói Lõi) hoặc bản dự phòng. */
+export function homeSummaryOf(store, now = new Date()) {
+  if (has(store, 'homeSummary')) {
+    try { const s = store.homeSummary(now); if (s && s.plan) return s; } catch (e) { console.warn('homeSummary', e); }
+  }
+  return homeSummaryFb(store, now);
+}
+/** Danh sách khoản đầy đủ (dùng cho #/budgets). */
+export function categoryPlanOf(store, ym, now = new Date()) {
+  if (has(store, 'categoryPlan')) { try { const r = store.categoryPlan(ym, { now }); if (Array.isArray(r)) return r; } catch (e) { console.warn('categoryPlan', e); } }
+  const plan = has(store, 'budgetPlan') ? (() => { try { return store.budgetPlan(ym, { now }); } catch { return null; } })() || budgetPlanFb(store, ym, now) : budgetPlanFb(store, ym, now);
+  return categoryPlanFb(store, plan, now);
+}
+export function budgetPlanOf(store, ym, now = new Date()) {
+  if (has(store, 'budgetPlan')) { try { const p = store.budgetPlan(ym, { now }); if (p) return p; } catch (e) { console.warn('budgetPlan', e); } }
+  return budgetPlanFb(store, ym, now);
+}
+export { sortCats };
 
+// ================================================================ Màn hình
 export function render(root, ctx) {
   const { store, ui } = ctx;
   root.classList.add('home');
@@ -41,79 +328,39 @@ export function render(root, ctx) {
     } catch (e) { console.warn('snapshot', e); }
   }
 
-  // ---------------------------------------------------------------- số liệu
-  function budgetOf(sum) {
-    const s = store.settings();
-    const total = has(store, 'budgets') ? store.budgets().find((b) => b.scope === 'total' && b.period !== 'event') : null;
-    if (total?.amount) return { limit: total.amount, kind: 'hạn mức' };
-    const f = store.activeFormula();
-    const jars = (f?.buckets || []).reduce((a, b) => a + (sum.byBucket[b.id]?.limit || 0), 0);
-    if (jars) return { limit: jars, kind: 'hạn mức' };
-    // V2 §2.5: ngân sách hằng tháng chỉ dựa thu nhập nền (thưởng, thu thêm không vào)
-    const inc = baseIncome();
-    return inc ? { limit: inc, kind: 'thu nhập' } : { limit: 0, kind: null };
-  }
-  function baseIncome() {
-    const s = store.settings();
-    try {
-      if (has(store, 'incomeBase')) return Number(store.incomeBase()) || 0;
-      if (has(store, 'monthlyIncome')) return Number(store.monthlyIncome({ mode: 'base' })) || 0;
-    } catch { /* bỏ qua */ }
-    return Number(s.monthlyIncome) || 0;
-  }
-  /** Định kỳ chi chưa trả từ hôm nay tới cuối tháng (trừ trước khỏi tiền tiêu được). */
-  function unpaidRest(now) {
-    if (!has(store, 'upcoming')) return 0;
-    const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    const left = dim - now.getDate();
-    try {
-      return store.upcoming({ days: left, now })
-        .filter((u) => u.recurring.type === 'chi' && u.due.slice(0, 7) === ymd(now).slice(0, 7))
-        .reduce((a, u) => a + (Number(u.recurring.amount) || 0), 0);
-    } catch { return 0; }
-  }
+  let H = null;   // homeSummary của lần vẽ gần nhất (sheet Kế hoạch tháng dùng lại)
 
-  // ---------------------------------------------------------------- gợi ý duy nhất (AC9)
-  function pickTip(now, sum) {
+  // ---------------------------------------------------------------- gợi ý phụ khi không có gợi ý số (tổng kết, dọn sổ, hồ sơ, sao lưu)
+  function pickTip(now) {
     const s = store.settings();
     const snoozed = (k) => (has(store, 'isSnoozed') ? store.isSnoozed(k, now) : false);
-    // 1) tổng kết tuần / tháng đã sẵn sàng
     if (s.reports?.monthly && now.getDate() <= 3) {
       const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
       const key = `home-tip:month:${prev.getFullYear()}-${pad(prev.getMonth() + 1)}`;
       if (!snoozed(key) && store.transactions({ from: ymd(prev), to: ymd(new Date(now.getFullYear(), now.getMonth(), 0)) }).length) {
-        return { key, icon: '🗓️', title: `Tổng kết ${monthLabel(ymd(prev).slice(0, 7)).toLowerCase()} đã sẵn sàng`, body: 'Xem tiền đã đi đâu và nên chỉnh gì cho tháng này.', label: 'Xem', href: '#/reports?period=month&offset=-1' };
+        return { key, icon: '🗓️', text: `Tổng kết ${monthLabel(ymd(prev).slice(0, 7)).toLowerCase()} đã sẵn sàng.`, action: { label: 'Xem', href: '#/reports?period=month&offset=-1' } };
       }
     }
     if (s.reports?.weekly && now.getDay() === 1) {
-      const key = `home-tip:week:${weekKey(now)}`;
+      const key = `home-tip:week:${ymd(now)}`;
       if (!snoozed(key) && store.transactions({ from: ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7)) }).length >= 3) {
-        return { key, icon: '📊', title: 'Tổng kết tuần trước đã sẵn sàng', body: 'Một phút xem lại tuần qua mình tiêu thế nào.', label: 'Xem', href: '#/reports?period=week&offset=-1' };
+        return { key, icon: '📊', text: 'Tổng kết tuần trước đã sẵn sàng. Tuần mới, bắt đầu lại nhé.', action: { label: 'Xem', href: '#/reports?period=week&offset=-1' } };
       }
     }
-    // 2) dọn sổ
-    if (has(store, 'transactions')) {
-      const miss = store.transactions({ from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), missing: 'necessity' }).filter((t) => t.categoryId !== 'tiet-kiem').length;
-      if (miss >= 5 && !snoozed('home-tip:review')) {
-        return { key: 'home-tip:review', icon: '🧹', title: `Dọn sổ: ${miss} khoản chưa có mức cần thiết`, body: 'Gắn nhanh khoảng 1 phút để gợi ý cắt giảm chính xác hơn.', label: 'Dọn sổ', href: '#/history?review=1&missing=necessity' };
-      }
-    }
-    // 3) hoàn thiện hồ sơ (< 80%)
+    const miss = store.transactions({ from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), missing: 'necessity' }).filter((t) => t.categoryId !== 'tiet-kiem').length;
+    if (miss >= 5 && !snoozed('home-tip:review')) return { key: 'home-tip:review', icon: '🧹', text: `Dọn sổ: ${miss} khoản chưa có mức cần thiết.`, action: { label: 'Dọn sổ', href: '#/history?review=1&missing=necessity' } };
     if (has(store, 'profileCompletion')) {
       const pc = store.profileCompletion();
       if (pc.pct < 80) {
         const item = pc.items.filter((i) => !i.done && !snoozed(i.key)).sort((a, b) => b.weight - a.weight)[0];
-        if (item) return { key: item.key, icon: '🧩', title: `Hoàn thiện hồ sơ · ${pc.pct}%`, body: item.why, label: 'Thêm', href: item.route, later: true };
+        if (item) return { key: item.key, icon: '🧩', text: `Hoàn thiện hồ sơ ${pc.pct}%: ${item.why}`, action: { label: 'Thêm', href: item.route } };
       }
     }
-    // 4) nhắc sao lưu
     const every = Number(s.reminders?.backupEveryDays) || 30;
     const last = has(store, 'meta') ? store.meta().lastBackupAt : null;
     const first = store.transactions().slice(-1)[0]?.date;
     const since = last ? (now - new Date(last)) / 86400000 : first ? (now - new Date(first)) / 86400000 : 0;
-    if (since >= every && !snoozed('home-tip:backup')) {
-      return { key: 'home-tip:backup', icon: '💾', title: last ? `Đã ${Math.floor(since)} ngày chưa sao lưu` : 'Sao lưu dữ liệu lần đầu', body: 'Dữ liệu chỉ nằm trên máy này. Sao lưu để không lỡ mất.', label: 'Sao lưu', href: '#/settings' };
-    }
+    if (since >= every && !snoozed('home-tip:backup')) return { key: 'home-tip:backup', icon: '💾', text: last ? `Đã ${Math.floor(since)} ngày chưa sao lưu dữ liệu.` : 'Dữ liệu chỉ nằm trên máy này. Sao lưu lần đầu nhé.', action: { label: 'Sao lưu', href: '#/settings' } };
     return null;
   }
 
@@ -122,27 +369,33 @@ export function render(root, ctx) {
     const now = new Date();
     const ym = ymd(now).slice(0, 7);
     const s = store.settings();
-    const sum = store.monthSummary(ym);
     const name = (s.name || '').trim();
     const allTx = store.transactions();
-    const isNew = !allTx.length && !(has(store, 'monthlyIncome') ? store.monthlyIncome() : s.monthlyIncome);
-
-    // Thẻ chính: hôm nay có thể tiêu (H3 — store.spendPlan; dự phòng cách tính cũ nếu store chưa có)
-    const plan = planOf(ym, now, sum);
+    const noTx = !allTx.length;
+    let h;
+    try { h = homeSummaryOf(store, now); } catch (e) { console.error('homeSummary', e); h = null; }
+    H = h;
+    const status = h?.status || 'no-income';
+    const blank = noTx && status === 'no-income';   // chưa giao dịch + chưa thu nhập: chỉ dạy ghi và mời nhập thu nhập
 
     // Sắp đến hạn
     const daysBefore = Number(s.reminders?.daysBefore ?? 2);
     let upcoming = [];
     try { upcoming = upcomingOf(store, { days: daysBefore, now }); } catch (e) { console.warn(e); }
-    // V2 §3.3–3.4: thưởng/cổ tức quá hạn chưa về, sổ tiết kiệm sắp đáo hạn — đứng đầu "Sắp đến hạn"
     const extraDue = [...overdueIncomeRows(now), ...maturityRows(now)];
     upcoming = [...extraDue, ...upcoming.filter((u) => !extraDue.some((x) => x.kind === 'late-in' && x.source.id === u.source.id && x.due === u.due))];
     const overdue = upcoming.filter((u) => u.status === 'qua-han' || u.status === 'tre').length;
-    // V2 §2.4: thu thêm (thưởng, lãi, cổ tức…) chưa chia → thẻ gợi ý chia thay chỗ thẻ "Tháng này"
-    const wfs = isNew ? [] : windfallsOf(ym, now);
+    const wfs = noTx ? [] : windfallsOf(ym, now);
     try { if ('setAppBadge' in navigator) { if (overdue) navigator.setAppBadge(overdue); else navigator.clearAppBadge?.(); } } catch { /* bỏ qua */ }
 
-    const tip = isNew || !allTx.length ? null : pickTip(now, sum);
+    // 1 gợi ý: gợi ý số của store (homeTip) → gợi ý phụ
+    let tip = h?.tip || null;
+    const tipKey = (k) => (String(k).startsWith('home-tip:') ? k : `home-tip:${k}`);
+    if (tip && has(store, 'isSnoozed') && store.isSnoozed(tipKey(tip.key), now)) tip = null;
+    // hero đã nói chuyện chưa có thu nhập / thu nền thiếu: không lặp lại ở thẻ gợi ý
+    if (tip && /^home-tip:(no-income|short)/.test(tipKey(tip.key))) tip = null;
+    if (!tip && !noTx) tip = pickTip(now);
+    const streak = h?.streak?.shown && h.streak.days >= 3 ? h.streak.days : 0;
     const recent = allTx.slice(0, 3);
     const demo = has(store, 'isDemo') && store.isDemo();
 
@@ -157,32 +410,19 @@ export function render(root, ctx) {
         <a class="icon-btn" href="#/settings" aria-label="Cài đặt">${ui.icon('settings', 22)}</a>
       </header>
 
-      ${isNew ? '' : heroHTML({ ym, sum, plan, wfs })}
+      ${blank ? blankHTML() : `${heroHTML(h, now)}${tilesHTML(h, now)}`}
+      ${noTx ? micCardHTML() : ''}
+      ${!blank && status !== 'no-income' ? catsHTML(h, now) : ''}
+      ${tip || streak ? tipHTML(tip, streak) : ''}
+      ${quickHTML()}${noTx ? '<p class="home-guide">Kipi tự hiểu số tiền, hạng mục và ghi giúp bạn.</p>' : ''}
 
-      <section class="home-quick" aria-label="Ghi nhanh">
-        <button class="home-mic" data-cap="voice">
-          <span class="home-mic__ring" aria-hidden="true"></span>
-          <span class="home-mic__icon">${ui.icon('mic', 30)}</span>
-          <span class="home-mic__text"><b>Nhấn để nói khoản chi</b><small>VD: “${escapeHTML(exampleSentence())}”</small></span>
-        </button>
-        <div class="home-alt">
-          <button class="home-alt__btn" data-cap="text"><span class="home-alt__ic">${ui.icon('keyboard', 22)}</span>Gõ</button>
-          <button class="home-alt__btn" data-cap="photo"><span class="home-alt__ic">${ui.icon('image', 22)}</span>Ảnh</button>
-          <button class="home-alt__btn" data-cap="paste"><span class="home-alt__ic">${ui.icon('paste', 22)}</span>Dán</button>
-        </div>
-        ${isNew ? '<p class="home-guide">Thử nói <b>“Ăn phở 45k”</b>. Kipi tự hiểu số tiền, hạng mục và ghi giúp bạn.</p>' : ''}
-      </section>
-
+      ${wfs.length ? windfallHTML(wfs) : ''}
       ${upcoming.length ? `
       <section class="home-sec-wrap" aria-label="Sắp đến hạn">
         <div class="home-sec"><h2 class="section-title">Sắp đến hạn</h2>
           ${upcoming.length >= 3 ? `<a class="home-link" href="#/recurring">Xem tất cả (${upcoming.length}) ${ui.icon('chevron', 14)}</a>` : ''}</div>
         <div class="card card--flush home-due"><ul class="list">${upcoming.slice(0, 2).map((u) => (u.kind === 'late-in' ? lateHTML(u) : u.kind === 'maturity' ? maturityHTML(u) : dueHTML(u))).join('')}</ul></div>
       </section>` : ''}
-
-      ${isNew ? '' : wfs.length ? windfallHTML(wfs) : monthCardHTML(ym, now)}
-
-      ${tip ? tipHTML(tip) : ''}
 
       ${recent.length ? `
       <section aria-label="Gần đây">
@@ -191,9 +431,7 @@ export function render(root, ctx) {
         <div class="card card--flush home-recent"><ul class="list">${recent.map(rowHTML).join('')}</ul></div>
       </section>` : ''}
 
-      ${!isNew && allTx.length ? jarsHTML(sum) : ''}
-
-      ${marketTeaser({ store })}
+      ${marketTeaser({ store, compact: true })}
     `;
 
     // ---- sự kiện
@@ -203,7 +441,11 @@ export function render(root, ctx) {
       if (!tx) return;
       try { (await import('./capture.js')).openEditor(ctx, tx); } catch (e) { console.error(e); ui.toast('Chưa mở được khoản này', { type: 'err' }); }
     }));
-    root.querySelector('[data-hero]')?.addEventListener('click', (e) => { if (!e.target.closest('a')) ctx.navigate('reports'); });
+    const hero = root.querySelector('[data-hero]');
+    hero?.addEventListener('click', (e) => { if (!e.target.closest('a')) openPlan(); });
+    hero?.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPlan(); } });
+    root.querySelector('[data-plan]')?.addEventListener('click', (e) => { e.preventDefault(); openPlan(); });
+    root.querySelector('[data-manual]')?.addEventListener('click', manualBudget);
     root.querySelectorAll('[data-paid]').forEach((b) => b.addEventListener('click', () => (b.dataset.in ? markReceived(b.dataset.paid, b.dataset.due) : markPaid(b.dataset.paid, b.dataset.due))));
     root.querySelectorAll('[data-more]').forEach((b) => b.addEventListener('click', () => (b.dataset.in ? incomeMenu(b.dataset.more, b.dataset.due) : dueMenu(b.dataset.more, b.dataset.due))));
     root.querySelectorAll('[data-late]').forEach((b) => b.addEventListener('click', () => lateAction(b.dataset.late, b.dataset.id, b.dataset.due)));
@@ -215,46 +457,283 @@ export function render(root, ctx) {
     root.querySelector('[data-wf-later]')?.addEventListener('click', () => deferWf(wfs[0]));
     root.querySelector('[data-tip-close]')?.addEventListener('click', (e) => {
       const k = e.currentTarget.dataset.tipClose;
-      if (has(store, 'snooze')) store.snooze(k, 7);
+      if (has(store, 'snooze')) store.snooze(k.startsWith('home-tip:') ? k : `home-tip:${k}`, 7);
       ui.toast('Đã ẩn gợi ý này 7 ngày');
     });
-    root.querySelectorAll('[data-jar]').forEach((b) => b.addEventListener('click', () => ctx.navigate('reports')));
+    root.querySelector('[data-tip-act]')?.addEventListener('click', () => tipAction(tip?.action));
     root.querySelector('[data-exit-demo]')?.addEventListener('click', () => {
       try { store.exitDemo(); ui.toast('Đã thoát dữ liệu mẫu'); ctx.navigate(store.settings().onboarded ? 'home' : 'onboarding'); } catch (e) { console.warn(e); }
     });
-    const jd = root.querySelector('.home-jarsum');
-    if (jd) { jd.open = jarsOpen; jd.addEventListener('toggle', () => { jarsOpen = jd.open; }); }
-    root.querySelector('[data-hero]')?.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.navigate('reports'); } });
 
     const heroEl = root.querySelector('[data-hero-amt]');
     if (heroEl) { const v = Number(heroEl.dataset.v); countUp(heroEl, lastHero, v, heroEl.dataset.prefix || ''); lastHero = v; }
   }
 
-  /** Số liệu thẻ chính. Ưu tiên store.spendPlan (H3); store cũ thì tính như trước. */
-  function planOf(ym, now, sum) {
-    if (has(store, 'spendPlan')) { try { return store.spendPlan(ym, now); } catch (e) { console.warn('spendPlan', e); } }
-    const { limit } = budgetOf(sum);
-    const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    const daysLeft = dim - now.getDate() + 1;
-    const unpaid = unpaidRest(now);
-    const room = limit - sum.expense - unpaid;
-    return { base: limit, limit, spent: sum.expense, unpaid, room, daysLeft, perDay: Math.max(0, Math.round(room / daysLeft / 1000) * 1000),
-      over: !!limit && room < 0, overReason: null, source: limit ? 'income' : 'none', enoughData: true, incomeLogged: sum.income };
+  // ---------------------------------------------------------------- khối 1: Hôm nay
+  function heroHTML(h, now) {
+    const { plan, today: g, month } = h;
+    const st = h.status;
+    const more = `<span class="home-hero__more" aria-hidden="true">Kế hoạch tháng ${ui.icon('chevron', 14)}</span>`;
+    if (st === 'no-income') {
+      const spent = Number(g?.spentToday) || 0;
+      return `<section class="card card--hero home-hero" aria-label="Hôm nay đã tiêu">
+        <p class="home-hero__label">Hôm nay đã tiêu</p>
+        <p class="home-hero__amt money" data-hero-amt data-v="${Math.round(spent)}">${money(Math.round(spent))}</p>
+        <p class="home-hero__meta">Tháng này đã tiêu <b>${moneyShort(month?.spent || 0)}</b></p>
+        <div class="home-hero__setup-row">
+          <a class="home-hero__setup" href="#/profile?section=incomes">Nhập thu nhập nền (30 giây) để biết mỗi ngày tiêu được bao nhiêu ${ui.icon('chevron', 16)}</a>
+          <button type="button" class="home-hero__alt" data-manual>Hoặc nhập thẳng ngân sách tháng</button>
+        </div>
+      </section>`;
+    }
+    if (st === 'short') {
+      return `<section class="card card--hero home-hero is-warn" data-hero role="button" tabindex="0" aria-label="Thu nhập nền tháng này chưa đủ cho cố định và để dành, thiếu ${moneyShort(plan.shortBy)}. Chạm để xem kế hoạch tháng">
+        <div class="home-hero__top"><p class="home-hero__label">Tháng này thu nền còn thiếu</p>${more}</div>
+        <p class="home-hero__amt money" data-hero-amt data-v="${Math.round(plan.shortBy)}">${money(Math.round(plan.shortBy))}</p>
+        <p class="home-hero__meta">để đủ cố định ${moneyShort(plan.fixed.total)} + để dành ${moneyShort(plan.saving.total)} mỗi tháng</p>
+        <p class="home-hero__meta2">Hôm nay đã tiêu ${moneyShort(g.spentToday)} · <a class="home-hero__lnk" href="#" data-plan>Xem lại kế hoạch tháng</a></p>
+      </section>`;
+    }
+    const over = g.monthOver > 0;
+    const overToday = !over && g.leftToday < 0;
+    const amt = over ? 0 : overToday ? -g.leftToday : Math.max(0, g.leftToday);
+    const pct = g.cap > 0 ? Math.min(100, (g.spentToday / g.cap) * 100) : g.spentToday > 0 ? 100 : 0;
+    const level = over ? 'is-over' : g.level === 'tight' ? 'is-warn' : '';
+    const badge = over ? `<span class="badge badge--gold">Tháng này đã vượt ${moneyShort(g.monthOver)} ngân sách linh hoạt</span>`
+      : overToday ? '<span class="badge badge--warn">Hôm nay hơi overToday</span>'
+      : g.level === 'tight' ? '<span class="badge badge--warn">Mấy ngày tới siết nhẹ</span>' : '';
+    const label = over ? 'Hôm nay còn tiêu được' : overToday ? 'Hôm nay đã overToday mức' : g.capped ? 'Hôm nay còn tiêu được (tối đa)' : 'Hôm nay còn tiêu được';
+    const remain = Math.max(0, g.remainingStart - g.spentToday);
+    const line2 = over
+      ? `Định mức ${moneyShort(r1k(g.norm))}/ngày · tới ${dm(`${plan.ym}-${pad(plan.days)}`)} chỉ chi thiết yếu`
+      : `Định mức ${moneyShort(r1k(g.norm))}/ngày · còn ${moneyShort(remain)}/${g.daysLeft} ngày`;
+    const aria = over ? `Tháng này đã vượt ${moneyShort(g.monthOver)} ngân sách linh hoạt` : overToday ? `Hôm nay đã overToday mức ${moneyShort(amt)}` : `Hôm nay còn tiêu được ${money(amt)}`;
+    return `<section class="card card--hero home-hero ${level}" data-hero role="button" tabindex="0" aria-label="${escapeHTML(aria)}. Chạm để xem kế hoạch tháng">
+      <div class="home-hero__top"><p class="home-hero__label">${label}</p>${more}</div>
+      <p class="home-hero__amt money" data-hero-amt data-v="${Math.round(amt)}">${money(Math.round(amt))}</p>
+      ${badge ? `<p class="home-hero__badge">${badge}</p>` : ''}
+      <div class="home-hero__bar" role="progressbar" aria-label="Hôm nay đã tiêu so với mức hôm nay" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><span style="width:${pct}%"></span></div>
+      <p class="home-hero__meta">Đã tiêu <b>${moneyShort(g.spentToday)}</b> / mức hôm nay ${moneyShort(g.cap)}</p>
+      <p class="home-hero__meta2">${line2}</p>
+    </section>`;
   }
 
-  /** NT-34: câu ví dụ theo hồ sơ. */
-  function exampleSentence() {
-    try {
-      const kids = (has(store, 'members') ? store.members() : []).filter((m) => m.relation === 'con' && !m.archived);
-      const age = has(store, 'memberAge') ? store.memberAge('me') : null;
-      if (age != null && age >= 55) return 'Đi chợ 200 nghìn';
-      // chỉ gợi "mua sữa" cho con nhỏ có tên thật (con tên mặc định "Con" hoặc đã lớn thì không hợp)
-      const y = new Date().getFullYear();
-      const kid = kids.find((k) => k.name && k.name !== 'Con' && (!k.birthYear || y - Number(k.birthYear) <= 12));
-      if (kid) return `Mua sữa cho ${kid.name} 300k`;
-      if (kids.length) return 'Đi chợ 200 nghìn';
-    } catch { /* bỏ qua */ }
-    return 'Cà phê 35k';
+  /** Chưa có giao dịch, chưa có thu nhập: không hiện số "nên tiêu" nào (YCPT §3.5). */
+  function blankHTML() {
+    return `<section class="card home-start" aria-label="Bắt đầu">
+      <p class="home-start__t">Nhập thu nhập nền để Kipi tính mỗi ngày tiêu được bao nhiêu</p>
+      <p class="home-start__s">Mất khoảng 30 giây. Thưởng và thu thêm không tính vào tiền tiêu hằng tháng.</p>
+      <div class="home-start__acts">
+        <a class="btn btn--soft btn--sm" href="#/profile?section=incomes">Nhập thu nhập nền</a>
+        <button type="button" class="btn btn--ghost btn--sm" data-manual>Nhập ngân sách tháng</button>
+      </div>
+    </section>`;
+  }
+
+  // ---------------------------------------------------------------- khối 2: Tuần này · Tháng này · Để dành
+  function tilesHTML(h, now) {
+    const { week, month, saving, plan } = h;
+    const noInc = h.status === 'no-income';
+    const tile = ({ href, label, val, of, pct, cls = '', note = '', aria }) => `<a class="home-tile ${cls}" href="${href}" aria-label="${escapeHTML(aria)}">
+      <span class="home-tile__label">${label}</span>
+      <span class="home-tile__val money">${val}</span>
+      ${of ? `<span class="home-tile__of">${of}</span>` : ''}
+      ${pct != null ? `<span class="home-tile__bar" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, pct))}%"></span></span>` : ''}
+      ${note ? `<span class="home-tile__note">${note}</span>` : ''}
+    </a>`;
+    const lvl = (spent, budget) => (budget > 0 && spent > budget ? 'is-over' : budget > 0 && spent / budget >= 0.85 ? 'is-warn' : '');
+    const startNote = plan.start > `${plan.ym}-01` ? `từ ${dm(plan.start)}` : '';
+    const wk = tile({ href: '#/reports?period=week', label: 'Tuần này', val: moneyShort(week.spent), of: noInc ? 'đã tiêu' : `/ ${moneyShort(week.budget)}`,
+      pct: noInc ? null : week.budget > 0 ? (week.spent / week.budget) * 100 : 0, cls: noInc ? '' : lvl(week.spent, week.budget),
+      aria: noInc ? `Tuần này đã tiêu ${moneyShort(week.spent)}` : `Tuần này đã tiêu ${moneyShort(week.spent)} trên ${moneyShort(week.budget)}` });
+    const boostNote = month.boost > 0 ? `gồm ${moneyShort(month.boost)} từ thưởng` : startNote;
+    const mo = tile({ href: '#/reports', label: 'Tháng này', val: moneyShort(month.spent), of: noInc ? 'đã tiêu' : `/ ${moneyShort(month.budget)}`,
+      pct: noInc ? null : month.budget > 0 ? (month.spent / month.budget) * 100 : 0, cls: noInc ? '' : lvl(month.spent, month.budget), note: noInc ? '' : boostNote,
+      aria: noInc ? `Tháng này đã tiêu ${moneyShort(month.spent)}` : `Tháng này đã tiêu ${moneyShort(month.spent)} trên ${moneyShort(month.budget)}${boostNote ? `, ${boostNote}` : ''}` });
+    const planned = Number(saving.planned) || 0, done = Number(saving.done) || 0;
+    const ok = planned > 0 && done >= planned;
+    const sv = tile({ href: '#/goals', label: 'Để dành', val: `${moneyShort(done)}${ok ? ' ✓' : ''}`, of: planned ? `/ ${moneyShort(planned)}` : 'tháng này',
+      pct: planned ? (done / planned) * 100 : null, cls: 'home-tile--save', aria: planned ? `Để dành tháng này ${moneyShort(done)} trên kế hoạch ${moneyShort(planned)}` : `Để dành tháng này ${moneyShort(done)}` });
+    const fx = (week.fixedDue || []).filter((f) => f.due >= ymd(now))[0] || (week.fixedDue || [])[0];
+    const fxNote = !noInc && fx ? `<p class="home-tiles__note">Tuần này có ${escapeHTML(fx.name)} ${moneyShort(fx.amount)} ngày ${dm(fx.due)} (đã để riêng)</p>` : '';
+    return `<section class="home-tiles-wrap" aria-label="Tuần này, tháng này, để dành"><div class="home-tiles">${wk}${mo}${sv}</div>${fxNote}</section>`;
+  }
+
+  // ---------------------------------------------------------------- khối 3: Ngân sách theo khoản
+  function catsHTML(h, now) {
+    let rows = h.categories || [];
+    if (!rows.length) return '';
+    const total = h.categoriesTotal || rows.length;
+    const n = Math.max(1, h.today?.daysLeft || 1);
+    // Kỳ đầu (bắt đầu giữa tháng): số theo khoản thu theo tỷ lệ ngày, khớp ô "Tháng này" (vd 3,87tr từ 27/12), không "mời" 1,9tr/ngày cho ăn uống
+    const p = h.plan;
+    const fromStart = p.start > `${p.ym}-01`;
+    const base = (p.flexMonth || 0) - (p.boost || 0);
+    const k = fromStart && base > 0 ? Math.min(1, ((p.flexPeriod || 0) - (p.boost || 0)) / base) : 1;
+    if (k < 1) {
+      rows = rows.map((c) => {
+        const budget = c.source === 'user' ? c.budget : Math.round((c.budget * k) / 1000) * 1000;
+        const left = budget - c.spent;
+        return { ...c, budget, left, perDayLeft: left > 0 ? left / n : 0 };
+      });
+      rows.sort((a, b) => (b.left < 0) - (a.left < 0));
+    }
+    return `<section class="home-cats-wrap" aria-label="Ngân sách theo khoản tháng này">
+      <div class="home-sec"><h2 class="section-title">Ngân sách theo khoản · tháng ${Number(p.ym.slice(5))}</h2>
+        <a class="home-link" href="#/budgets">Tất cả (${total}) ${ui.icon('chevron', 14)}</a></div>
+      ${k < 1 ? `<p class="home-cats__note">Tính cho ${n} ngày từ ${dm(p.start)} (ngày bắt đầu dùng Kipi)</p>` : ''}
+      <div class="card card--flush home-cats"><ul class="list">${rows.map((c) => catRowHTML(c, n)).join('')}</ul></div>
+    </section>`;
+  }
+  function catRowHTML(c, n) {
+    const ratio = c.budget > 0 ? c.spent / c.budget : c.spent > 0 ? 2 : 0;
+    const cls = c.left < 0 ? 'is-over' : ratio >= 0.85 ? 'is-warn' : '';
+    const right = c.left < 0 ? `vượt ${moneyShort(r1k(-c.left) || 1000)}` : c.left < 1000 ? 'vừa hết' : `còn ${moneyShort(r1k(c.left))}`;
+    const perDay = c.left > 0 && c.perDayLeft ? ` · ~${moneyShort(r1k(c.perDayLeft))}/ngày` : '';
+    const sug = c.source && c.source !== 'user' ? '<span class="home-cat__tag">gợi ý</span>' : '';
+    const cat = store.category?.(c.categoryId);
+    const icon = c.icon || cat?.icon || '•';
+    const nm = c.name || cat?.name || c.categoryId;
+    return `<li><a class="home-cat ${cls}" href="#/budgets?cat=${encodeURIComponent(c.categoryId)}" aria-label="${escapeHTML(`${nm}: ${right} tháng này`)}">
+      <span class="row__icon home-cat__ic" aria-hidden="true">${escapeHTML(icon)}</span>
+      <span class="home-cat__main">
+        <span class="home-cat__top"><span class="home-cat__name">${escapeHTML(nm)}${sug}</span><span class="home-cat__left money">${right}</span></span>
+        <span class="home-cat__bar" aria-hidden="true"><span style="width:${Math.min(100, ratio * 100)}%"></span></span>
+        <span class="home-cat__sub money">${moneyShort(c.spent)} / ${moneyShort(c.budget)}${perDay}</span>
+      </span></a></li>`;
+  }
+
+  // ---------------------------------------------------------------- khối 4, 5: gợi ý · ghi nhanh
+  function tipHTML(t, streak) {
+    const act = t?.action;
+    const kinds = ['move', 'move-budget', 'save-surplus', 'reduce-saving'];
+    const btn = !act ? '' : act.href ? `<a class="home-tip__go" href="${escapeHTML(act.href)}">${escapeHTML(act.label || 'Xem')} ${ui.icon('chevron', 14)}</a>`
+      : kinds.includes(act.kind) && (!act.kind.startsWith('move') || has(store, 'moveBudget'))
+        ? `<button type="button" class="btn btn--soft btn--sm home-tip__btn" data-tip-act>${escapeHTML(act.label || 'Làm ngay')}</button>` : '';
+    return `<section class="card card--tint home-tip" aria-label="Gợi ý tiết kiệm">
+      <span class="home-tip__ic" aria-hidden="true">${escapeHTML(t?.icon || '🔥')}</span>
+      <div class="home-tip__main">
+        ${t ? `<p class="home-tip__text">${escapeHTML(t.text || t.title || '')}</p>` : ''}
+        ${streak ? `<p class="home-tip__streak">🔥 ${streak} ngày liền trong định mức</p>` : ''}
+        ${btn}
+      </div>
+      ${t ? `<button class="home-tip__x" data-tip-close="${escapeHTML(t.key)}" aria-label="Ẩn gợi ý 7 ngày">${ui.icon('close', 16)}</button>` : ''}
+    </section>`;
+  }
+  /** Nút của thẻ gợi ý: chuyển hạn mức giữa khoản · chuyển phần dư sang để dành (giao dịch de-danh, có hoàn tác) · giảm để dành → sheet Kế hoạch tháng. */
+  function tipAction(a) {
+    if (!a) return;
+    if (a.kind === 'move' || a.kind === 'move-budget') {
+      if (!has(store, 'moveBudget')) return;
+      try { store.moveBudget(a.ym || ymd(new Date()).slice(0, 7), a.from, a.to, a.amount); ui.toast(`Đã chuyển ${moneyShort(a.amount)} hạn mức tháng này`, { type: 'ok' }); } catch (e) { console.warn(e); ui.toast('Chưa chuyển được', { type: 'err' }); }
+      return;
+    }
+    if (a.kind === 'save-surplus') {
+      const g = (has(store, 'goals') ? store.goals({ status: 'active' }) : [])[0];
+      const amount = Math.round(Number(a.amount) / 1000) * 1000;
+      if (!(amount > 0)) return;
+      try {
+        const tx = store.addTransaction({ type: 'de-danh', amount, goalId: g?.id || null, note: 'Để dành phần dư ngân sách', date: ymd(new Date()), time: null, input: 'text', raw: '' }, { learn: false });
+        ui.vibrate(15);
+        ui.toast(`Đã để dành ${moneyShort(amount)}${g ? ` vào ${g.title}` : ''}`, { type: 'ok', action: 'Hoàn tác', duration: 5000, onAction: () => store.deleteTransaction(tx.id) });
+      } catch (e) { console.warn(e); ui.toast('Chưa ghi được', { type: 'err' }); }
+      return;
+    }
+    if (a.kind === 'reduce-saving') openPlan();
+  }
+  function quickHTML() {
+    return `<section class="home-quick" aria-label="Ghi nhanh">
+      <div class="home-alt">
+        <button class="home-alt__btn" data-cap="text"><span class="home-alt__ic">${ui.icon('keyboard', 18)}</span>Gõ</button>
+        <button class="home-alt__btn" data-cap="photo"><span class="home-alt__ic">${ui.icon('image', 18)}</span>Ảnh</button>
+        <button class="home-alt__btn" data-cap="paste"><span class="home-alt__ic">${ui.icon('paste', 18)}</span>Dán</button>
+      </div>
+    </section>`;
+  }
+  /** Thẻ mic to: chỉ cho người chưa có giao dịch nào (YCPT §4.4). */
+  function micCardHTML() {
+    return `<section class="home-quick home-quick--new" aria-label="Ghi khoản đầu tiên">
+      <button class="home-mic" data-cap="voice">
+        <span class="home-mic__ring" aria-hidden="true"></span>
+        <span class="home-mic__icon">${ui.icon('mic', 30)}</span>
+        <span class="home-mic__text"><b>Nhấn để nói khoản chi</b><small>Thử nói “Ăn phở 45k”</small></span>
+      </button>
+    </section>`;
+  }
+
+  // ---------------------------------------------------------------- sheet "Kế hoạch tháng" (YCPT §4.3)
+  function openPlan() {
+    const now = new Date();
+    const h = H || homeSummaryOf(store, now);
+    const p = h.plan;
+    const s = store.settings();
+    const mult = Number(s.dailyCapMult) === 2 ? 2 : 1.5;
+    const line = (label, val, { sign = '', cls = '', href = '', sub = '' } = {}) => `<li class="home-plan__row ${cls}">
+      <span class="home-plan__k">${label}${sub ? `<small>${sub}</small>` : ''}</span>
+      <span class="home-plan__v money">${sign}${money(Math.round(val))}</span>
+      ${href ? `<a class="home-plan__go" href="${href}" aria-label="Sửa ${escapeHTML(label)}">${ui.icon('chevron', 14)}</a>` : '<span class="home-plan__go" aria-hidden="true"></span>'}
+    </li>`;
+    const fxItems = (p.fixed.items || []);
+    const svName = p.saving.source === 'goals' ? (p.saving.items.map((x) => x.name).join(', ') || 'mục tiêu') : p.saving.source === 'formula' ? 'theo công thức' : 'chưa đặt';
+    const fixedList = fxItems.length ? `<details class="home-plan__fx"><summary>Xem ${fxItems.length} khoản cố định</summary><ul>
+      ${fxItems.map((x) => `<li><span>${escapeHTML(x.name)}${x.due ? ` · ${dm(x.due)}` : x.monthly ? '' : ' · trích quỹ'}</span><span class="money">${moneyShort(x.amount)}</span><span class="home-plan__st ${x.paid ? 'is-paid' : ''}">${x.paid ? 'đã trả' : 'chưa trả'}</span></li>`).join('')}</ul></details>` : '';
+    const noInc = h.status === 'no-income';
+    const box = document.createElement('div');
+    box.className = 'home-plan';
+    box.innerHTML = `
+      ${noInc ? `<p class="home-plan__empty">Chưa có thu nhập nền tháng này. Nhập thu nhập để Kipi tính phần chi linh hoạt mỗi ngày.</p>
+        <a class="btn btn--soft btn--block" href="#/profile?section=incomes" data-close>Nhập thu nhập nền</a>` : `
+      <ul class="home-plan__list">
+        ${h.status === 'manual' ? line('Ngân sách tháng tự đặt', p.flexMonth - (p.boost || 0), { href: '#/budgets' }) : `
+        ${line('Thu nhập nền', p.incomeBase, { href: '#/profile?section=incomes' })}
+        ${line(`Cố định (${fxItems.length} khoản)`, p.fixed.total, { sign: '− ', href: '#/recurring', sub: p.fixed.fund ? `gồm trích quỹ ${moneyShort(p.fixed.fund)}` : '' })}
+        ${line('Để dành', p.saving.total, { sign: '− ', href: '#/goals', sub: svName })}`}
+        ${line('Chi linh hoạt tháng', p.flexMonth - (p.boost || 0), { sign: '= ', cls: 'is-total' })}
+        ${line(`Mỗi ngày (÷${p.days})`, r1k(p.dailyNorm), { cls: 'is-sub' })}
+        ${line('Thưởng đã chia "Để tiêu"', p.boost || 0, { sign: p.boost ? '+ ' : '', cls: 'is-sub' })}
+        ${p.start > `${p.ym}-01` ? line(`Kỳ này (từ ${dm(p.start)})`, p.flexPeriod, { cls: 'is-sub' }) : ''}
+      </ul>
+      ${h.status === 'short' ? `<p class="home-plan__warn">Thu nền chưa đủ cho cố định + để dành (thiếu ${moneyShort(p.shortBy)}). Xem lại khoản cố định hoặc mức để dành.</p>` : ''}
+      ${fixedList}
+      <div class="home-plan__cap">
+        <span class="home-plan__capk">Mức hôm nay tối đa</span>
+        <div class="segmented home-plan__seg" role="group" aria-label="Mức hôm nay tối đa so với định mức">
+          <button type="button" aria-pressed="${mult === 1.5}" data-mult="1.5">1,5×</button>
+          <button type="button" aria-pressed="${mult === 2}" data-mult="2">2×</button>
+        </div>
+      </div>`}
+      <div class="home-plan__extra">${monthCardHTML(p.ym, now)}${jarsHTML()}</div>
+      ${noInc ? '' : '<a class="btn btn--outline btn--block home-plan__edit" href="#/budgets" data-close>Sửa kế hoạch</a>'}`;
+    const sh = ui.sheet({ title: `Kế hoạch ${monthLabel(p.ym).toLowerCase()}`, content: box });
+    box.querySelectorAll('a[href]').forEach((a) => a.addEventListener('click', () => sh.close()));
+    box.querySelectorAll('[data-mult]').forEach((b) => b.addEventListener('click', () => {
+      store.saveSettings({ dailyCapMult: Number(b.dataset.mult) });
+      box.querySelectorAll('[data-mult]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      ui.toast(`Mức hôm nay tối đa ${b.textContent} định mức`, { type: 'ok' });
+    }));
+  }
+
+  /** Nhập thẳng ngân sách linh hoạt tháng khi chưa có thu nhập (budgets total kind 'flex'). */
+  function manualBudget() {
+    const box = document.createElement('form');
+    box.className = 'home-manual';
+    box.noValidate = true;
+    box.innerHTML = `<p class="home-manual__s">Số tiền nhà mình định tiêu linh hoạt mỗi tháng (ăn uống, đi lại, mua sắm…), chưa gồm tiền nhà, học phí và khoản để dành.</p>
+      <div class="field"><label for="hm-amt">Mỗi tháng</label><span class="money-box"><input class="input" id="hm-amt" inputmode="numeric" placeholder="VD: 20.000.000"></span></div>
+      <button type="submit" class="btn btn--primary btn--block">Lưu</button>`;
+    const sh = ui.sheet({ title: 'Ngân sách tháng', content: box });
+    let val = 0;
+    const inp = box.querySelector('#hm-amt');
+    import('../money-input.js').then(({ attachMoneyInput }) => attachMoneyInput(inp, { tools: false, reading: false, onChange: (n) => { val = n || 0; } }))
+      .catch(() => inp.addEventListener('input', () => { val = Number(inp.value.replace(/\D/g, '')) || 0; }));
+    box.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!val) val = Number(inp.value.replace(/\D/g, '')) || 0;
+      if (!val) { ui.toast('Nhập số tiền nhé', { type: 'err' }); return; }
+      const cur = (store.budgets?.() || []).find((b) => b.scope === 'total' && b.period !== 'event');
+      store.saveBudget({ ...(cur || {}), scope: 'total', refId: null, amount: val, period: 'month', kind: 'flex' });
+      sh.close(); ui.toast('Đã lưu ngân sách tháng', { type: 'ok' });
+    });
   }
 
   /** NT-10: dải cảnh báo dung lượng / lưu lỗi. */
@@ -265,50 +744,6 @@ export function render(root, ctx) {
     if (!err && pct < 60) return '';
     const text = err ? (err.reason === 'quota' ? 'Chưa lưu được vì bộ nhớ đầy' : 'Chưa lưu được dữ liệu vào máy') : `Bộ nhớ của app đã dùng ${Math.round(pct)}%`;
     return `<div class="banner ${err ? 'banner--danger' : 'banner--warn'} home-strip" role="alert"><span class="banner__msg">${escapeHTML(text)}</span><a class="banner__action" href="#/settings?backup=1">Sao lưu ngay</a></div>`;
-  }
-
-  function heroHTML({ ym, sum, plan, wfs = [] }) {
-    const saved = Number(sum.saved) || 0;
-    const income = Number(plan.incomeLogged ?? sum.income) || 0;
-    // V2 §5: thu thêm chưa chia không cộng vào "có thể tiêu", chỉ ghi chú ở chân thẻ
-    const wfTotal = wfs.reduce((a, w) => a + (Number(w.amount) || 0), 0);
-    const wfWord = wfs.length && wfs.every((w) => w.group === 'thuong') ? 'thưởng' : 'thu thêm';
-    const foot = income || saved ? `<div class="home-hero__foot">
-        ${income ? `<span class="home-hero__in"><span class="home-hero__dot"></span>Thu tháng này <b class="money">${money(income, { sign: true })}</b></span>` : ''}
-        ${saved ? `<span class="home-hero__save">Để dành <b class="money">→${moneyShort(saved)}</b></span>` : ''}
-        ${wfTotal ? `<span class="home-hero__wf">Gồm ${wfWord} ${moneyShort(wfTotal)} chưa chia, chưa tính vào tiền tiêu</span>` : ''}
-      </div>` : '';
-    // Chưa đủ dữ liệu (chưa có thu nhập và < 3 khoản)
-    if (plan.enoughData === false) {
-      return `<section class="card card--hero home-hero" aria-label="Chi tiêu tháng này">
-        <p class="home-hero__label">${escapeHTML(monthLabel(ym))}</p>
-        <p class="home-hero__wait">Đang tính, ghi thêm vài khoản nhé</p>
-        ${plan.spent ? `<p class="home-hero__meta">Đã chi <b>${moneyShort(plan.spent)}</b> tháng này</p>` : ''}
-        <a class="home-hero__setup" href="#/profile?section=incomes">Nhập thu nhập để tính nhanh hơn ${ui.icon('chevron', 16)}</a>
-      </section>`;
-    }
-    // Có dữ liệu nhưng chưa có thu nhập/hạn mức nào
-    if (!plan.limit || plan.source === 'none') {
-      return `<section class="card card--hero home-hero" aria-label="Chi tiêu tháng này">
-        <p class="home-hero__label">${escapeHTML(monthLabel(ym))} · đã chi</p>
-        <p class="home-hero__amt money" data-hero-amt data-v="${Math.round(plan.spent)}">${money(Math.round(plan.spent))}</p>
-        <a class="home-hero__setup" href="#/profile?section=incomes">Nhập thu nhập để biết mỗi ngày tiêu được bao nhiêu ${ui.icon('chevron', 16)}</a>
-        ${foot}
-      </section>`;
-    }
-    const pct = Math.min(100, (plan.spent / plan.limit) * 100);
-    const over = !!plan.over;
-    const level = over ? 'is-over' : plan.spent / plan.limit >= 0.85 ? 'is-warn' : '';
-    const reasonCat = over && plan.overReason ? store.category(plan.overReason.categoryId) : null;
-    const left = Math.max(0, plan.limit - plan.spent);
-    return `<section class="card card--hero home-hero ${level}" data-hero role="link" tabindex="0" aria-label="${over ? `Tháng này đã chi hơn dự kiến ${moneyShort(-plan.room)}` : `Hôm nay có thể tiêu khoảng ${moneyShort(plan.perDay)}`}. Chạm để xem báo cáo">
-      ${over ? '<p class="home-hero__badge"><span class="badge badge--gold">Tháng này đã chi hơn dự kiến</span></p>' : '<p class="home-hero__label">Hôm nay có thể tiêu</p>'}
-      <p class="home-hero__amt money${over ? ' home-hero__amt--over' : ''}" data-hero-amt data-prefix="${over ? '' : '~'}" data-v="${over ? Math.round(-plan.room) : plan.perDay}">${over ? money(Math.round(-plan.room)) : '~' + money(plan.perDay)}</p>
-      ${reasonCat ? `<p class="home-hero__reason">Nhiều nhất: ${escapeHTML(reasonCat.icon || '')} ${escapeHTML(reasonCat.name)} ${moneyShort(plan.overReason.amount)}</p>` : ''}
-      <div class="home-hero__bar" role="progressbar" aria-label="Đã chi so với ${moneyShort(plan.limit)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><span style="width:${pct}%"></span></div>
-      <p class="home-hero__meta">Đã chi <b>${moneyShort(plan.spent)}</b> / ${moneyShort(plan.limit)} tháng này${!over ? ` · còn ${moneyShort(left)}` : ''}${plan.unpaid ? ` · đã trừ trước ${moneyShort(plan.unpaid)} sắp đến hạn` : ''}</p>
-      ${foot}
-    </section>`;
   }
 
   /** Một dòng "Sắp đến hạn": khoản chi định kỳ hoặc khoản thu sắp về (u đã chuẩn hóa bởi upcomingOf). */
@@ -381,6 +816,7 @@ export function render(root, ctx) {
     });
     s.body.querySelector('[data-edit]').addEventListener('click', () => s.close());
   }
+
 
   // ---------------------------------------------------------------- Thẻ "Tháng này" (thu, chi cố định theo lịch)
   function monthCardHTML(ym, now) {
@@ -722,15 +1158,6 @@ export function render(root, ctx) {
     s.body.querySelector('[data-edit]').addEventListener('click', () => s.close());
   }
 
-  function tipHTML(t) {
-    return `<section class="card card--tint home-tip" aria-label="Gợi ý">
-      <span class="home-tip__ic" aria-hidden="true">${t.icon}</span>
-      <div class="home-tip__main"><p class="home-tip__title">${escapeHTML(t.title)}</p><p class="home-tip__body">${escapeHTML(t.body)}</p>
-        <a class="home-tip__go" href="${escapeHTML(t.href)}">${escapeHTML(t.label)} ${ui.icon('chevron', 14)}</a></div>
-      <button class="home-tip__x" data-tip-close="${escapeHTML(t.key)}" aria-label="${t.later ? 'Để sau' : 'Ẩn gợi ý'}">${ui.icon('close', 16)}</button>
-    </section>`;
-  }
-
   function whoBadge(t) {
     if (!t.forWho || t.forWho === 'me' || t.type !== 'chi') return '';
     if (has(store, 'members') && store.members().length < 2) return '';
@@ -756,8 +1183,9 @@ export function render(root, ctx) {
     </button></li>`;
   }
 
-  function jarsHTML(sum) {
+  function jarsHTML() {
     const f = store.activeFormula();
+    let sum; try { sum = store.monthSummary(ymd(new Date()).slice(0, 7)); } catch { return ''; }
     const buckets = f?.buckets || [];
     if (!buckets.length) return '';
     let ok = 0, warn = 0, over = 0, withLimit = 0;
