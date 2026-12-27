@@ -84,6 +84,10 @@ export const COPY = Object.freeze({
     goalNeed: ' · cần ~{need}/tháng',                               // nối sau goalText
     goalCta: 'Góp {amount}',
     goalDone: 'Đã góp {amount} vào {name}',
+    goalConfirmTitle: 'Góp vào {name}?',
+    goalConfirmMsg: 'Kipi ghi một khoản để dành {amount} cho mục tiêu này. Nhớ chuyển tiền thật sang tài khoản tiết kiệm nhé.',
+    goalConfirmOk: 'Ghi khoản góp',
+    goalConfirmCancel: 'Thôi',
     ratesTitle: 'Gửi tiết kiệm 12 tháng',
     ratesText: 'Lãi suất cao nhất Kipi tổng hợp được tuần này',
     ratesSource: 'Nguồn: {source} · cập nhật {date}',
@@ -96,7 +100,11 @@ export const COPY = Object.freeze({
   // Màn Tổng kết kỳ
   screen: {
     title: 'Tổng kết {label}',                    // {label} = "kỳ lương 5/1–4/2" / "tháng 1/2027"
+    aria: 'Tổng kết kỳ',
     kicker: 'Kỳ này nhà mình dư',
+    noneEmoji: '🌤️',
+    notReady: 'Kỳ này chưa đủ dữ liệu để tổng kết',
+    notReadyHint: 'Ghi đều hằng ngày, cuối kỳ sau Kipi sẽ tổng kết cho bạn.',
     kickerNone: 'Kỳ này chưa dư',
     badgeNew: 'Huy hiệu {badge}',
     moreThanPrev: 'Hơn kỳ trước {amount}',
@@ -112,7 +120,7 @@ export const COPY = Object.freeze({
     later: 'Để sau',
     shared: 'Đã lưu ảnh thẻ khen',
     shareErr: 'Chưa chia sẻ được, bạn thử lại nhé',
-    cardBrand: 'Kipi · tiêu hợp lý, cả nhà an tâm',
+    cardBrand: 'Ghi bằng Kipi',
   },
   // Báo cáo: thẻ xem lại + bộ sưu tập huy hiệu
   reports: {
@@ -126,6 +134,7 @@ export const COPY = Object.freeze({
     lockedFirst: 'Dư kỳ đầu tiên để mở',
     streakLocked: 'Dư liền {n} kỳ để mở',
     empty: 'Hết kỳ đầu tiên, huy hiệu sẽ sáng dần ở đây.',
+    streakHead: 'Chuỗi kỳ dư',
   },
   // Trang chủ: dòng động lực trong kỳ — {amount} {badge} {emoji}
   nudge: 'Cứ đà này cuối kỳ dư ~{amount} — huy hiệu {badge} {emoji}',
@@ -133,7 +142,7 @@ export const COPY = Object.freeze({
   // Cài đặt
   settings: {
     nudgeTitle: 'Dòng động lực tiết kiệm',
-    nudgeSub: 'Trang chủ báo cuối kỳ có thể dư bao nhiêu',
+    nudgeSub: 'Trang chủ báo cuối kỳ dư bao nhiêu',
     shareTitle: 'Hiện số tiền khi chia sẻ',
     shareSub: 'Tắt thì ảnh thẻ khen không có số dư',
   },

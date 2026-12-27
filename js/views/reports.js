@@ -11,6 +11,7 @@ import {
 import * as AN from '../analysis.js';
 import { dueDates as schedDueDates } from '../schedule.js';
 import * as PRE from '../data/presets.js';
+import { COPY as PRAISE_COPY, fill as fillCopy } from '../data/praise.js';
 import { donut, bars, flowBars, trendLine, budgetBars, ring, stackBar, CAT_COLORS, OTHER_COLOR } from '../charts.js';
 
 const SEG = [['day', 'Ngày'], ['week', 'Tuần'], ['month', 'Tháng'], ['3m', '3T'], ['6m', '6T'], ['12m', '12T']];
@@ -113,6 +114,9 @@ export function render(root, ctx) {
       ${rest.length ? `<details class="collapse rp-more-ins"><summary>Xem thêm ${rest.length} gợi ý</summary><div class="rp-insights">${rest.map(insightHTML).join('')}</div></details>` : ''}
     </section>`;
 
+    // SAVINGS_CELEBRATE_YCPT §2, §4: thẻ xem lại tổng kết kỳ trước + bộ sưu tập huy hiệu
+    html += celebrateHTML();
+
     // Thu gọn
     html += `<div class="section rp-folds">`;
     if (state.kind === 'month' && isCurrent) {
@@ -158,6 +162,33 @@ export function render(root, ctx) {
   }
 
   // ------------------------------------------------------------ Khối HTML
+  /** Tổng kết kỳ trước (chạm → #/celebrate) + lưới 8 huy hiệu bậc + 3 huy hiệu chuỗi. Câu chữ: js/data/praise.js. */
+  function celebrateHTML() {
+    if (!fn(store, 'badgeCollection') || !fn(store, 'periodSavings')) return '';
+    const RC = PRAISE_COPY.reports;
+    let last = null, col = null;
+    try { last = store.periodSavings(null, { rows: false }); col = store.badgeCollection(); } catch (e) { console.warn('celebrate', e); return ''; }
+    const info = last && last.tier ? AN.tierInfo(last.tier) : null;
+    const lower1 = (x) => String(x || '').charAt(0).toLowerCase() + String(x || '').slice(1);
+    const card = last && last.status === 'ok' ? `<a class="card rp-cel" href="#/celebrate?ym=${esc(last.ym)}&from=reports">
+        <span class="rp-cel__emoji" aria-hidden="true">${info ? info.emoji : PRAISE_COPY.screen.noneEmoji}</span>
+        <span class="rp-cel__main"><b>${esc(fillCopy(RC.cardTitle, { label: lower1(last.label) }))}</b>
+        <span>${esc(info ? fillCopy(RC.cardSub, { amount: moneyShort(last.surplus), badge: info.badge }) : RC.cardSubNone)}</span></span>${ui.icon('chevron', 18)}</a>` : '';
+    const got = col.tiers.filter((t) => t.got).length + col.streaks.filter((t) => t.got).length;
+    const total = col.tiers.length + col.streaks.length;
+    const tile = (t) => (t.got
+      ? `<a class="badge-tile is-got" href="#/celebrate?ym=${esc(t.lastYm)}&from=reports" aria-label="${esc(t.badge)}, ${esc(fillCopy(RC.times, { n: t.count }))}"><span class="badge-tile__e" aria-hidden="true">${t.emoji}</span><span class="badge-tile__n">${esc(t.badge)}</span><span class="badge-tile__s">${esc(fillCopy(RC.times, { n: t.count }))}</span></a>`
+      : `<div class="badge-tile is-locked"><span class="badge-tile__e" aria-hidden="true">${t.emoji}</span><span class="badge-tile__n">${esc(t.badge)}</span><span class="badge-tile__s">${esc(t.min > 0 ? fillCopy(RC.locked, { min: moneyShort(t.min) }) : RC.lockedFirst)}</span></div>`);
+    const stile = (t) => `<div class="badge-tile ${t.got ? 'is-got' : 'is-locked'}"><span class="badge-tile__e" aria-hidden="true">${t.emoji}</span><span class="badge-tile__n">${esc(t.badge)}</span>${t.got ? '' : `<span class="badge-tile__s">${esc(fillCopy(RC.streakLocked, { n: t.n }))}</span>`}</div>`;
+    return `<section class="section rp-badges" aria-labelledby="rp-badges-h">
+      <div class="section__head"><h2 class="section-title" id="rp-badges-h">${esc(RC.collection)}</h2><span class="rp-fold__meta">${esc(fillCopy(RC.collectionSub, { got, total }))}</span></div>
+      ${card}
+      ${col.periods ? '' : `<p class="small muted" style="margin:0 0 8px">${esc(RC.empty)}</p>`}
+      <div class="badges">${col.tiers.map(tile).join('')}</div>
+      <p class="rp-badges__sub">${esc(RC.streakHead)}</p>
+      <div class="badges badges--streak">${col.streaks.map(stile).join('')}</div>
+    </section>`;
+  }
   function headHTML(withShare) {
     const segs = SEG.map(([k, l]) => `<button data-kind="${k}" aria-pressed="${state.kind === k}">${l}</button>`).join('');
     const more = !ON_BAR.includes(state.kind);

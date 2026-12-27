@@ -18,6 +18,7 @@ const ROUTES = {
   budgets: () => import('./views/budgets.js'),
   data: () => import('./views/data.js'),        // màn của Gói C
   market: () => import('./views/market.js'),    // Thị trường hôm nay (data/market/latest.json)
+  celebrate: () => import('./views/celebrate.js'), // Tổng kết kỳ ăn mừng tiết kiệm (SAVINGS_CELEBRATE_YCPT)
 };
 const TABS = [
   { id: 'home', label: 'Trang chủ', icon: 'home' },
@@ -26,7 +27,7 @@ const TABS = [
   { id: 'reports', label: 'Báo cáo', icon: 'chart' },
   { id: 'settings', label: 'Cài đặt', icon: 'settings' },
 ];
-const NO_TABBAR = new Set(['onboarding']);
+const NO_TABBAR = new Set(['onboarding', 'celebrate']);
 
 // Chế độ sáng/tối: settings.theme = 'auto'|'light'|'dark' → <html data-theme>. tokens.css đọc thuộc tính này.
 function applyTheme() {
@@ -179,6 +180,11 @@ async function boot() {
   window.addEventListener('hashchange', route);
   await route();
   booted = true;
+  // SAVINGS_CELEBRATE_YCPT §2: lần đầu mở app sau khi kỳ kết thúc → tự mở màn Tổng kết kỳ (1 lần, màn tự đánh dấu đã xem)
+  try {
+    const ym = store.pendingCelebration?.();
+    if (ym && parseHash().name === 'home' && new URLSearchParams(location.search).get('action') !== 'voice') setTimeout(() => navigate(`celebrate?ym=${ym}&auto=1`), 350);
+  } catch (e) { console.warn('celebrate', e); }
   // Sự kiện phát trước khi app sẵn sàng (store nạp lúc import) hoặc store chỉ để lại dấu trong meta
   if (pendingRecovered) { const f = pendingRecovered; pendingRecovered = null; setTimeout(f, 300); }
   else { try { const rk = store.meta?.()?.recoveredFrom; if (rk) setTimeout(() => onDataRecovered({ key: rk }), 300); } catch { /* bỏ qua */ } }

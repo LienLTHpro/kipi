@@ -6,6 +6,7 @@ import { upcomingOf, monthPlanOf, warningText, cautiousOf, inSplit, isBaseSrc } 
 import { marketTeaser } from './market.js';
 import * as SCH from '../schedule.js';
 import { incomeBaseOf } from '../data/presets.js';
+import { COPY as PRAISE_COPY, fill as fillCopy } from '../data/praise.js';
 
 const WD = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 const pad = (n) => String(n).padStart(2, '0');
@@ -419,7 +420,7 @@ export function render(root, ctx) {
         <a class="icon-btn" href="#/settings" aria-label="Cài đặt">${ui.icon('settings', 22)}</a>
       </header>
 
-      ${blank ? blankHTML() : `${heroHTML(h, now)}${tilesHTML(h, now)}`}
+      ${blank ? blankHTML() : `${heroHTML(h, now)}${tilesHTML(h, now)}${nudgeHTML(now)}`}
       ${noTx ? micCardHTML() : ''}
       ${!blank && status !== 'no-income' && h?.envAlert ? envAlertHTML(h.envAlert) : ''}
       ${!blank && status !== 'no-income' ? catsHTML(h, now) : ''}
@@ -478,12 +479,24 @@ export function render(root, ctx) {
       const id = e.currentTarget.dataset.envMove;
       try { (await import('./budgets.js')).openEnvMove(ctx, id); } catch (err) { console.error(err); }
     });
+    root.querySelector('[data-nudge-x]')?.addEventListener('click', (e) => { if (has(store, 'dismissSavingsNudge')) store.dismissSavingsNudge(e.currentTarget.dataset.nudgeX); });
     root.querySelector('[data-exit-demo]')?.addEventListener('click', () => {
       try { store.exitDemo(); ui.toast('Đã thoát dữ liệu mẫu'); ctx.navigate(store.settings().onboarded ? 'home' : 'onboarding'); } catch (e) { console.warn(e); }
     });
 
     const heroEl = root.querySelector('[data-hero-amt]');
     if (heroEl) { const v = Number(heroEl.dataset.v); countUp(heroEl, lastHero, v, heroEl.dataset.prefix || ''); lastHero = v; }
+  }
+
+  // ---------------------------------------------------------------- dòng động lực tiết kiệm (SAVINGS_CELEBRATE_YCPT §4)
+  function nudgeHTML(now) {
+    if (store.settings().savingsNudge === false || !has(store, 'savingsForecast')) return '';
+    let f = null; try { f = store.savingsForecast(now); } catch (e) { console.warn('savingsForecast', e); }
+    if (!f || f.dismissed || !f.info) return '';
+    const txt = escapeHTML(fillCopy(PRAISE_COPY.nudge, { amount: '\u0000A', badge: '\u0000B', emoji: f.info.emoji }))
+      .replace('\u0000A', `<b>${escapeHTML(moneyShort(f.surplus))}</b>`).replace('\u0000B', escapeHTML(f.info.badge));
+    return `<p class="home-nudge" role="status"><span class="home-nudge__t">${txt}</span>
+      <button type="button" class="icon-btn" data-nudge-x="${escapeHTML(f.ym)}" aria-label="${escapeHTML(PRAISE_COPY.nudgeHide)}">${ui.icon('close', 16)}</button></p>`;
   }
 
   // ---------------------------------------------------------------- khối 1: Hôm nay
