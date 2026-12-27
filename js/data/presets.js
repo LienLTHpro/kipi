@@ -438,9 +438,9 @@ export function flexOf({ income, fixed = 0, saving = 0, boost = 0 } = {}) {
 export const FLEX_SPLIT_VN = [
   { id: 'an-uong', name: 'Ăn uống & đi chợ', icon: '🍚', pct: 40, categoryIds: ['an-uong', 'di-cho'] },
   { id: 'di-lai', name: 'Đi lại', icon: '🛵', pct: 10, categoryIds: ['di-lai'] },
-  { id: 'con-cai', name: 'Con cái', icon: '🧒', pct: 10, categoryIds: ['con-cai'] },
-  { id: 'mua-sam', name: 'Mua sắm', icon: '🛍️', pct: 12, categoryIds: ['mua-sam'] },
-  { id: 'hieu-hi', name: 'Hiếu hỉ, biếu', icon: '🎁', pct: 8, categoryIds: ['hieu-hi'] },
+  { id: 'con-cai', name: 'Con cái', icon: '🧒', pct: 10, categoryIds: ['con-cai', 'hoc-tap'] },
+  { id: 'mua-sam', name: 'Mua sắm', icon: '🛍️', pct: 12, categoryIds: ['mua-sam', 'lam-dep'] },
+  { id: 'hieu-hi', name: 'Hiếu hỉ, biếu', icon: '🎁', pct: 8, categoryIds: ['hieu-hi', 'phung-duong', 'tho-cung', 'tu-thien'] },
   { id: 'giai-tri', name: 'Giải trí', icon: '🎬', pct: 8, categoryIds: ['giai-tri'] },
   { id: 'suc-khoe', name: 'Sức khỏe', icon: '💊', pct: 5, categoryIds: ['suc-khoe'] },
   { id: 'khac', name: 'Khác', icon: '📦', pct: 7, categoryIds: [] },

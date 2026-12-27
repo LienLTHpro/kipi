@@ -30,7 +30,7 @@ const near = (a, b, tol = 1000, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg
 const day = (d, m = 12, y = 2026) => new Date(y, m - 1, d, 9);
 const ds = (d, m = 12) => `2026-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const fresh = () => { store.importJSON(HB); };
-// Chi linh hoạt chia đúng tỷ lệ mẫu (mọi khoản cùng % đã dùng → không khoản nào ≥ 85%): Ăn uống 40 · Đi lại 10 · Mua sắm 12 · Hiếu hỉ 8 · Giải trí 8 · Sức khỏe 5 · Khác 17
+// Chi linh hoạt chia theo tỷ lệ mẫu (các khoản có tên cùng % đã dùng → không khoản nào ≥ 85%; phần 17% vào "Khác", dòng này không sinh gợi ý)
 const SPLIT = [['an-uong', 0.4], ['di-lai', 0.1], ['mua-sam', 0.12], ['hieu-hi', 0.08], ['giai-tri', 0.08], ['suc-khoe', 0.05], ['khac-chi', 0.17]];
 const spend = (total, from, to) => {
   const days = to - from + 1;
@@ -228,7 +228,7 @@ check('AC-H12: người mới → mẫu, Σ = F, Ăn uống & đi chợ 9,6tr; h
   assert.ok(c2.find((r) => r.categoryId === 'an-uong').budget < 9.6e6);
   store.addTransaction({ type: 'chi', categoryId: 'mua-sam', amount: 3.1e6, date: ds(15), note: 'Áo khoác' });
   const c3 = store.categoryPlan('2026-12', { now: day(20) });
-  assert.equal(c3[0].categoryId, 'mua-sam'); assert.equal(c3[0].over, true); assert.equal(c3[0].left, -100000); assert.equal(c3[0].pct, 103);
+  assert.equal(c3[0].categoryId, 'mua-sam'); assert.equal(c3[0].over, true); assert.equal(c3[0].left, -100000); assert.equal(Math.round(c3[0].pct * 100), 103);
   const h = store.homeSummary(day(20));
   assert.equal(h.categories.length, 5); assert.equal(h.categoriesTotal, c3.length);
   assert.equal(h.tip.key, 'home-tip:cat-over:2026-12:mua-sam'); assert.equal(h.tip.action.kind, 'move-budget'); assert.equal(h.tip.action.amount, 100000);
@@ -238,7 +238,7 @@ check('perDayLeft = còn lại ÷ ngày còn lại; ≥ 85% xếp trước; gợ
   store.addTransaction({ type: 'chi', categoryId: 'di-lai', amount: 2.1e6, date: ds(12), note: 'Xăng, sửa xe' }); // 2,1 / 2,4tr = 88%
   const c = store.categoryPlan('2026-12', { now: day(20) });
   const dl = c[0];
-  assert.equal(dl.categoryId, 'di-lai'); assert.equal(dl.pct, 88); assert.equal(dl.perDayLeft, 25000); // 300k / 12 ngày
+  assert.equal(dl.categoryId, 'di-lai'); assert.equal(dl.pct, 0.875); assert.equal(dl.perDayLeft, 25000); // 300k / 12 ngày
   assert.equal(store.homeSummary(day(20)).tip.key, 'home-tip:cat-hot:2026-12:di-lai');
 });
 check('moveBudget: lấy 220k từ Giải trí sang Mua sắm (budgetMoves[ym]); acceptCategoryPlan lưu gợi ý thành hạn mức auto, tổng không đổi', () => {

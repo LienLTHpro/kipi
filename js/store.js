@@ -2522,7 +2522,7 @@ export function weekPlan(now = new Date()) {
 /**
  * §3.4 / §5.1: ngân sách theo khoản tháng ym. Thứ tự: hạn mức người dùng đặt → trung bình 3 tháng (co cho vừa F) → mẫu FLEX_SPLIT_VN.
  * Phần còn lại vào dòng { categoryId: 'khac' }. Chuyển hạn mức trong tháng (budgetMoves[ym]) cộng/trừ vào budget.
- * → [{ categoryId, name, icon, categoryIds, budget, spent, left, pct (%), perDayLeft, over, source: 'user'|'history'|'template', auto }]
+ * → [{ categoryId, name, icon, categoryIds, budget, baseBudget, spent, left, pct (tỷ lệ spent/budget: 0,81 = 81%), perDayLeft, over, source: 'user'|'history'|'template', auto }]
  */
 export function categoryPlan(ym, { now = new Date(), plan } = {}) {
   ym = ym || todayStr(now).slice(0, 7);
@@ -2552,10 +2552,9 @@ export function categoryPlan(ym, { now = new Date(), plan } = {}) {
       rows.push({ categoryId: id, name: c.name, icon: c.icon, categoryIds: [id], base: Math.round(v * k), source: 'history', auto: false });
     });
   } else {
-    const hasKid = members().some((m) => m.relation === 'con');
     const tmpl = FLEX_SPLIT_VN.filter((t) => t.id !== 'khac' && !t.categoryIds.some((id) => used.has(id)));
     const W = tmpl.reduce((s, t) => s + t.pct, 0) + FLEX_SPLIT_VN.find((t) => t.id === 'khac').pct;
-    const tr = tmpl.filter((t) => t.id !== 'con-cai' || hasKid).map((t) => ({ categoryId: t.id, name: t.name, icon: t.icon, categoryIds: [...t.categoryIds], base: Math.round((R * t.pct) / W), source: 'template', auto: false }));
+    const tr = tmpl.map((t) => ({ categoryId: t.id, name: t.name, icon: t.icon, categoryIds: [...t.categoryIds], base: Math.round((R * t.pct) / W), source: 'template', auto: false }));
     // thói quen ở khởi tạo (profile.habits) → suggestBudgets cho ăn uống, mua sắm, đi lại, hiếu hỉ
     const h = state.profile.habits || {};
     if (Object.values(h).some((v) => v != null)) {
@@ -2587,13 +2586,14 @@ export function categoryPlan(ym, { now = new Date(), plan } = {}) {
   const out = rows.map((r) => {
     const spent = Math.round(r.spent), budget = Math.max(0, r.budget), left = budget - spent;
     return { categoryId: r.categoryId, name: r.name, icon: r.icon, categoryIds: r.categoryIds, budget, baseBudget: r.base, spent, left,
-      pct: budget > 0 ? Math.round((spent / budget) * 100) : spent > 0 ? 100 : 0,
+      pct: budget > 0 ? spent / budget : spent > 0 ? 2 : 0,
       perDayLeft: left > 0 && n > 0 ? Math.round(left / n) : 0, over: spent > budget, source: r.source, auto: r.auto };
   });
-  const rank = (r) => (r.over ? 0 : r.pct >= 85 ? 1 : 2);
-  const head = out.filter((r) => r.categoryId !== 'khac' || r.over);
+  // vượt → ≥ 85% → ngân sách giảm dần; dòng "Khác" (gom phần còn lại) luôn đứng cuối
+  const rank = (r) => (r.over ? 0 : r.pct >= 0.85 ? 1 : 2);
+  const head = out.filter((r) => r.categoryId !== 'khac');
   head.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? (b.spent - b.budget) - (a.spent - a.budget) : rank(a) === 1 ? b.pct - a.pct : b.budget - a.budget));
-  return out.find((r) => r.categoryId === 'khac' && !r.over) ? [...head, out.find((r) => r.categoryId === 'khac')] : head;
+  return [...head, out.find((r) => r.categoryId === 'khac')];
 }
 /** §3.3 Chuỗi ngày trong định mức (tính đến hôm qua). shown khi ≥ 3 ngày và 7 ngày gần nhất có ≥ 3 ngày có giao dịch. → { days, shown } */
 export function streak(now = new Date()) {

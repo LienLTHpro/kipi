@@ -1607,14 +1607,14 @@ export function homeTip({ store, now = new Date(), summary } = {}) {
     if (T.monthOver > 0) add({ key: `home-tip:month-over:${ym}`, icon: '🟡', text: `Tháng này đã vượt ${ms(T.monthOver)} ngân sách linh hoạt. Từ nay tới ${dm(end)} chỉ chi thiết yếu nhé.`, action: P.saving?.total > 0 ? { label: `Giảm để dành tháng này ${ms(T.monthOver)}`, kind: 'reduce-saving', amount: T.monthOver } : undefined });
     const overRow = cats.filter((r) => r.over && r.categoryId !== 'khac').sort((a, b) => (b.spent - b.budget) - (a.spent - a.budget))[0];
     if (overRow) {
-      const need = overRow.spent - overRow.budget;
+      const need = Math.ceil((overRow.spent - overRow.budget) / 1000) * 1000;
       const donor = cats.filter((r) => r !== overRow && r.left >= need && !r.over).sort((a, b) => b.left - a.left)[0];
       add(donor
         ? { key: `home-tip:cat-over:${ym}:${overRow.categoryId}`, icon: overRow.icon || '🛍️', text: `${overRow.name} vượt ${ms(need)}. Lấy ${ms(need)} từ ${donor.name} (còn ${ms(donor.left)})?`, action: { label: 'Chuyển hạn mức', kind: 'move-budget', ym, from: donor.categoryId, to: overRow.categoryId, amount: need } }
         : { key: `home-tip:cat-over:${ym}:${overRow.categoryId}`, icon: overRow.icon || '🛍️', text: `${overRow.name} vượt ${ms(need)} hạn mức tháng. Mấy ngày tới tạm dừng khoản này nhé.` });
     }
-    const hot = cats.filter((r) => !r.over && r.pct >= 85 && r.budget > 0 && r.categoryId !== 'khac').sort((a, b) => b.pct - a.pct)[0];
-    if (hot) add({ key: `home-tip:cat-hot:${ym}:${hot.categoryId}`, icon: hot.icon || '📦', text: `${hot.name} đã dùng ${hot.pct}% hạn mức tháng, còn ${ms(hot.left)} cho ${T.daysLeft || P.daysLeft || 0} ngày${hot.perDayLeft > 0 ? ` (~${ms(hot.perDayLeft)}/ngày)` : ''}.` });
+    const hot = cats.filter((r) => !r.over && r.pct >= 0.85 && r.budget > 0 && r.categoryId !== 'khac').sort((a, b) => b.pct - a.pct)[0];
+    if (hot) add({ key: `home-tip:cat-hot:${ym}:${hot.categoryId}`, icon: hot.icon || '📦', text: `${hot.name} đã dùng ${Math.round(hot.pct * 100)}% hạn mức tháng, còn ${ms(hot.left)} cho ${T.daysLeft || P.daysLeft || 0} ngày${hot.perDayLeft > 0 ? ` (~${ms(hot.perDayLeft)}/ngày)` : ''}.` });
     if (T.capped && T.capSurplus >= 100000) add({ key: `home-tip:capped:${ym}`, icon: '🐷', text: `Cuối tháng dư ~${ms(T.capSurplus)} nếu tiêu đúng mức trần ${ms(T.cap)}/ngày: chuyển để dành nhé.`, action: { label: 'Chuyển để dành', kind: 'save-surplus', amount: T.capSurplus } });
     if (T.projected && T.projected.extra >= 100000) add({ key: `home-tip:projected:${ym}`, icon: '💡', text: `Mỗi ngày tiêu ≤ ${ms(T.projected.x)} thì ${today === end ? 'hôm nay' : 'cuối tháng'} để dành thêm ~${ms(T.projected.extra)}.` });
     if (sum.streak?.shown) add({ key: `home-tip:streak:${today}`, icon: '🔥', text: `${sum.streak.days} ngày liền trong định mức.` });
