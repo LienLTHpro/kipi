@@ -5,7 +5,7 @@ chuẩn bị sẵn thành file JSON trong repo, app chỉ đọc file.
 
 | Phần | Ai cập nhật | Khi nào | File |
 |---|---|---|---|
-| Số liệu (tỷ giá, vàng, BTC/ETH) + tiêu đề tin | GitHub Actions `market-daily.yml` chạy `node tools/fetch-market.mjs` (miễn phí, **không dùng Claude**) | Hằng ngày ~07:07 giờ VN | `data/market/latest.json`, `data/market/YYYY-MM-DD.json` (giữ 30 ngày) |
+| Số liệu (tỷ giá, vàng, VN-Index, BTC/ETH) + tiêu đề tin | GitHub Actions `market-daily.yml` chạy `node tools/fetch-market.mjs` (miễn phí, **không dùng Claude**) | Hằng ngày ~07:07 giờ VN | `data/market/latest.json`, `data/market/YYYY-MM-DD.json` (giữ 30 ngày) |
 | Tóm tắt tuần, điểm nhấn, xu hướng/dự báo của các tổ chức, so sánh kênh, bảng lãi suất tiết kiệm | Tác vụ Claude theo lịch (`docs/market/WEEKLY_SUMMARY_PROMPT.md`) | Sáng thứ Hai ~09:00 | `data/market/weekly.json`, rồi ghép vào `latest.json` (`node tools/fetch-market.mjs --merge-only`) |
 
 App đọc **một file** `./data/market/latest.json?d=YYYY-MM-DD` (tham số ngày để tránh bộ nhớ đệm HTTP). Service worker dùng
@@ -50,9 +50,34 @@ Kiểm file: `node tools/validate-market.mjs [file] [--strict]`. File tên `week
 Khoảng hợp lý (bắt lỗi đơn vị): lãi suất 0–20, VN-Index 300–5000, vàng 10–500 triệu/lượng, USD/VND 15.000–40.000,
 BTC 1.000–10.000.000 USD, ETH 10–1.000.000 USD.
 
-Nguồn hiện dùng của `fetch-market.mjs`: Vietcombank pXML (USD), CoinGecko simple/price (BTC, ETH), SJC PriceService/
-tygiavang.xml (vàng miếng, nhẫn). **VN-Index chưa có nguồn API công khai ổn định** → luôn `null` + note + link HOSE cho tới
-khi Lead chọn được nguồn. **Lãi suất** không có API → lấy từ bảng tuần.
+### Nguồn của `fetch-market.mjs` (thử theo thứ tự, nguồn lỗi thì sang nguồn sau)
+
+Mỗi lần gọi: timeout 8 giây, User-Agent trình duyệt, Referer là trang chính của nguồn. Số đọc được phải qua kiểm khoảng
+chặt (`SANE`: vàng 50–300 triệu/lượng, VN-Index 500–3000 điểm, vàng mua ≤ bán), sai thì coi như nguồn hỏng. Chỉ số ghi
+**tên hãng thực sự cung cấp giá** ở `source.name` và trong `note` (VD "Giá vàng miếng SJC tại PNJ."). Hết nguồn → `null` + note.
+
+| Chỉ số | Thứ tự nguồn | Định dạng | Mẫu test (`tests/fixtures/market/`) |
+|---|---|---|---|
+| USD/VND | Vietcombank pXML | XML, đồng | `vcb.xml` |
+| BTC, ETH | CoinGecko simple/price | JSON | `coingecko.json` |
+| Vàng miếng SJC, vàng nhẫn | 1. SJC PriceService (GET, POST) → 2. SJC tygiavang.xml → 3. **PNJ** edge-api `get-gold-price?zone=00` → 4. **Bảo Tín Minh Châu** `getpricebtmc` → 5. **DOJI** XML | JSON (PNJ: nghìn đồng/chỉ), JSON khoá đánh số `@n_1/@pb_1/@ps_1/@d_1` (BTMC: đồng/chỉ), XML `<DGPlist><Row Name Key Buy Sell/>` (DOJI) | `sjc.json`, `sjc.xml`, `pnj-gold.json`, `btmc-gold.json`, `doji-gold.xml` |
+| VN-Index | 1. **SSI iBoard** `exchange-index/VNINDEX` → 2. **VNDirect** finfo `v4/vnmarket_prices` → 3. **CafeF** lịch sử giá | JSON | `ssi-vnindex.json`, `vndirect-vnindex.json`, `cafef-vnindex.json` |
+| Lãi suất 12 tháng | Bảng `rates` trong `weekly.json` (tác vụ Claude thứ Hai) | — | `weekly.json` |
+
+- Vàng miếng và vàng nhẫn lấy **độc lập**: mỗi loại lấy ở nguồn đầu tiên có giá hợp lệ của loại đó. Nhẫn không lấy từ
+  SJC thì tên đổi thành "Vàng nhẫn 99,99 (Hãng)" và note ghi đúng sản phẩm (VD "Nhẫn Trơn PNJ 999.9").
+- Đơn vị giá vàng các hãng khác nhau; `goldToLuong()` quy về đồng/lượng theo độ lớn (nghìn/chỉ, nghìn/lượng, đồng/chỉ,
+  đồng/lượng — 4 khoảng không chồng nhau), ngoài khoảng thì bỏ chứ không đoán.
+- CafeF: trường `ThayDoi` có lúc sai (giá tham chiếu 0) nên thay đổi được tự tính từ 2 phiên gần nhất.
+- Mức kiểm chứng mẫu test (12/2026): `pnj-gold.json`, `ssi-vnindex.json`, `vndirect-vnindex.json`, `cafef-vnindex.json`
+  dựng từ phản hồi thật (cấu trúc và số đúng; PNJ: giá dòng nhẫn N24K suy theo dòng vàng 999.9 cùng bảng). `btmc-gold.json`,
+  `doji-gold.xml` **dựng theo cấu trúc đã biết** vì máy phát triển không gọi được (BTMC không đọc được robots.txt, DOJI trả
+  4xx) — nếu nguồn đổi định dạng, parser trả `null` và chuỗi tự sang nguồn sau.
+- **Lãi suất** không có API/bảng công khai cấu trúc ổn định (đã thử API Vietcombank: 404) → vẫn lấy từ bảng tuần.
+
+Mỗi lượt chạy in bảng tóm tắt (`formatReport`): chỉ số · nguồn · đạt/lỗi · chi tiết (số đọc được hoặc lỗi như
+`HTTP 403`, `quá 8s`, `fetch failed (ECONNRESET)`), cuối bảng liệt kê chỉ số chưa lấy được. Bảng ra console và được ghi
+thêm vào `$GITHUB_STEP_SUMMARY` (trang tóm tắt của lần chạy GitHub Actions).
 
 ### News (chỉ tiêu đề + link + giờ, không chép nội dung)
 

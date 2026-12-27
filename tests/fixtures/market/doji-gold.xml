@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mẫu DỰNG theo cấu trúc XML giá vàng DOJI (api/giavang) — không lấy được bản thật từ môi trường phát triển (máy chủ trả lỗi 4xx). -->
+<GoldList>
+  <DGPlist>
+    <DateTime>08:35 26/12/2026</DateTime>
+    <Row Name="SJC - Bán Lẻ" Key="sjc_ban_le" Sell="135,500" Buy="131,500" />
+    <Row Name="AVPL / SJC - Bán Lẻ" Key="avpl_ban_le" Sell="135,500" Buy="131,500" />
+    <Row Name="Nhẫn Tròn 9999 Hưng Thịnh Vượng - Bán Lẻ" Key="nhanhtv_ban_le" Sell="130,500" Buy="127,000" />
+    <Row Name="Nguyên liệu 9999" Key="nguyenlieu9999" Sell="" Buy="124,000" />
+  </DGPlist>
+</GoldList>

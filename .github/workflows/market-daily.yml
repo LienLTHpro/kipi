@@ -1,6 +1,8 @@
 name: Cập nhật thị trường hằng ngày
 
-# Lấy số liệu (tỷ giá, vàng, BTC/ETH) + tiêu đề tin từ nguồn công khai miễn phí, ghi data/market/. Không dùng Claude.
+# Lấy số liệu (tỷ giá, vàng, VN-Index, BTC/ETH) + tiêu đề tin từ nguồn công khai miễn phí, ghi data/market/. Không dùng Claude.
+# Mỗi chỉ số có chuỗi nguồn dự phòng (VD vàng: SJC → PNJ → Bảo Tín Minh Châu → DOJI; VN-Index: SSI → VNDirect → CafeF).
+# Bảng "nguồn nào đạt / lỗi" in ra log và hiện ở trang tóm tắt của lần chạy (GITHUB_STEP_SUMMARY).
 # Tóm tắt tuần (data/market/weekly.json) do tác vụ Claude viết mỗi sáng thứ Hai; bước này chỉ ghép vào latest.json.
 on:
   schedule:
@@ -31,6 +33,7 @@ jobs:
       - name: Lấy số liệu và tin
         id: fetch
         # Lỗi mạng toàn bộ → script thoát mã 1 và KHÔNG ghi đè latest.json; job vẫn báo đỏ để chủ repo biết.
+        # Script tự ghi bảng tóm tắt nguồn vào $GITHUB_STEP_SUMMARY (kể cả khi thất bại).
         run: node tools/fetch-market.mjs
 
       - name: Kiểm lại file

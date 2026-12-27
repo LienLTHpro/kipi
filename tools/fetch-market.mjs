@@ -6,9 +6,12 @@
 //   node tools/fetch-market.mjs --merge-only  không lấy mạng: ghép lại data/market/weekly.json vào latest.json (tác vụ tuần dùng)
 //   node tools/fetch-market.mjs --dry-run     lấy mạng, in kết quả, không ghi file
 //
-// Nguyên tắc: nguồn nào lỗi thì chỉ số đó để null + note + link trang gốc, KHÔNG bịa. Nếu mọi nguồn số liệu
+// Mỗi chỉ số có chuỗi nguồn dự phòng (GOLD_STEPS, VNINDEX_STEPS): nguồn lỗi / sai định dạng / số ngoài khoảng hợp lý
+// (SANE) → thử nguồn sau; chỉ số ghi rõ tên hãng thực sự cung cấp giá. Cuối lượt in bảng tóm tắt nguồn (formatReport)
+// ra console và $GITHUB_STEP_SUMMARY.
+// Nguyên tắc: mọi nguồn của chỉ số đều lỗi thì chỉ số đó để null + note + link trang gốc, KHÔNG bịa. Nếu mọi nguồn số liệu
 // và tin đều lỗi (mất mạng) thì không ghi đè latest.json. Tin chỉ lấy tiêu đề + link + giờ đăng + tên nguồn.
-import { readFileSync, writeFileSync, readdirSync, unlinkSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, readdirSync, unlinkSync, existsSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { validateMarket } from './validate-market.mjs';
@@ -17,15 +20,27 @@ import { DISCLAIMER, INDICATOR_IDS, vnDate } from '../js/market-data.js';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const DIR = join(ROOT, 'data', 'market');
 export const KEEP_DAYS = 30;
-const UA = 'Mozilla/5.0 (compatible; KipiMarketBot/1.0; +https://github.com/)';
+// User-Agent trình duyệt: vài trang tài chính chặn chuỗi "bot". Mỗi nguồn kèm Referer là trang chính của nguồn đó.
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+export const TIMEOUT_MS = 8000;
 
 export const SOURCES = {
   vcb: { name: 'Vietcombank', url: 'https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx', page: 'https://www.vietcombank.com.vn/vi-VN/KHCN/Cong-cu-tien-ich/Ty-gia' },
   coingecko: { name: 'CoinGecko', url: 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=usd,vnd&include_24hr_change=true&include_last_updated_at=true', page: 'https://www.coingecko.com/' },
   sjcJson: { name: 'SJC', url: 'https://sjc.com.vn/GoldPrice/Services/PriceService.ashx', page: 'https://sjc.com.vn/' },
   sjcXml: { name: 'SJC', url: 'https://sjc.com.vn/xml/tygiavang.xml', page: 'https://sjc.com.vn/' },
+  // Vàng dự phòng (theo thứ tự): giá niêm yết của chính các hãng vàng lớn.
+  pnj: { name: 'PNJ', url: 'https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price?zone=00', page: 'https://www.pnj.com.vn/site/gia-vang', referer: 'https://www.pnj.com.vn/' },
+  btmc: { name: 'Bảo Tín Minh Châu', url: 'http://api.btmc.vn/api/BTMCAPI/getpricebtmc?key=3kd8ub1llcg9t45hnoh8hmn7t5kc2v', page: 'https://btmc.vn/', referer: 'https://btmc.vn/' },
+  doji: { name: 'DOJI', url: 'http://giavang.doji.vn/api/giavang/?api_key=258fbd2a72ce8481089d88c678e9fe4f', page: 'https://giavang.doji.vn/', referer: 'https://doji.vn/' },
+  // VN-Index (theo thứ tự): SSI iBoard → VNDirect finfo → CafeF lịch sử giá.
+  ssi: { name: 'SSI iBoard', url: 'https://iboard-query.ssi.com.vn/exchange-index/VNINDEX?hasHistory=false', page: 'https://iboard.ssi.com.vn/', referer: 'https://iboard.ssi.com.vn/' },
+  vndirect: { name: 'VNDirect', url: 'https://api-finfo.vndirect.com.vn/v4/vnmarket_prices?sort=date&q=code:VNINDEX&size=2', page: 'https://dstock.vndirect.com.vn/', referer: 'https://dstock.vndirect.com.vn/' },
+  cafef: { name: 'CafeF', url: 'https://cafef.vn/du-lieu/ajax/pagenew/datahistory/pricehistory.ashx?Symbol=VNINDEX&StartDate=&EndDate=&PageIndex=1&PageSize=2', page: 'https://cafef.vn/du-lieu/lich-su-giao-dich-vnindex-1.chn', referer: 'https://cafef.vn/' },
   vnindexPage: { name: 'HOSE', page: 'https://www.hsx.vn/' },
 };
+/** Khoảng hợp lý khi đọc nguồn (chặt hơn validator): ngoài khoảng coi như nguồn hỏng, sang nguồn sau. */
+export const SANE = { gold: [50e6, 300e6], vnindex: [500, 3000] };
 export const FEEDS = [
   { name: 'VnExpress', url: 'https://vnexpress.net/rss/kinh-doanh.rss' },
   { name: 'Tuổi Trẻ', url: 'https://tuoitre.vn/rss/kinh-doanh.rss' },
@@ -130,6 +145,120 @@ export function sjcTime(s) {
   return `${y}-${pad(mo)}-${pad(d)}T${pad(h)}:${pad(mi)}:${pad(se)}+07:00`;
 }
 
+/** "26/12/2026 09:07:15" | "26/12/2026 08:47" | "08:35 26/12/2026" → ISO +07:00 (giờ VN). */
+export function vnDateTime(s) {
+  const t = String(s || '');
+  const a = /(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(t);
+  if (a) { const [, d, mo, y, h, mi, se = '0'] = a; return `${y}-${pad(mo)}-${pad(d)}T${pad(h)}:${pad(mi)}:${pad(se)}+07:00`; }
+  return sjcTime(t);
+}
+
+/**
+ * Quy giá vàng về đồng/lượng theo độ lớn (các hãng ghi khác nhau: nghìn/chỉ, nghìn/lượng, đồng/chỉ, đồng/lượng).
+ * Các khoảng không chồng nhau; ngoài cả 4 khoảng → null (không đoán).
+ */
+export function goldToLuong(v) {
+  const n = typeof v === 'number' ? v : parseVnNumber(typeof v === 'string' ? v.replace(/\s/g, '') : v);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  if (n >= 5e3 && n <= 3e4) return Math.round(n * 1e4);   // nghìn đồng/chỉ  (13.550)
+  if (n >= 5e4 && n <= 3e5) return Math.round(n * 1e3);   // nghìn đồng/lượng (135.500)
+  if (n >= 5e6 && n <= 3e7) return Math.round(n * 10);    // đồng/chỉ (13.550.000)
+  if (n >= 5e7 && n <= 3e8) return Math.round(n);         // đồng/lượng
+  return null;
+}
+const inRange = (v, [lo, hi]) => typeof v === 'number' && v >= lo && v <= hi;
+/** Một dòng giá vàng hợp lệ: có ít nhất 1 giá trong khoảng 50–300 triệu/lượng, mua ≤ bán. Sai → null. */
+export function saneGold(g) {
+  if (!g) return null;
+  const buy = inRange(g.buy, SANE.gold) ? g.buy : null, sell = inRange(g.sell, SANE.gold) ? g.sell : null;
+  if (buy == null && sell == null) return null;
+  if (buy != null && sell != null && buy > sell) return null;
+  return { ...g, buy, sell };
+}
+
+/** PNJ edge-api get-gold-price → { sjc, ring, asOf }; giá gốc nghìn đồng/chỉ. */
+export function parsePnjGold(json) {
+  const o = typeof json === 'string' ? JSON.parse(json) : json;
+  const rows = Array.isArray(o?.data) ? o.data : [];
+  if (!rows.length) return null;
+  const row = (fn) => {
+    const r = rows.find((x) => fn(String(x.masp || ''), String(x.tensp || '')));
+    return r ? saneGold({ buy: goldToLuong(r.giamua), sell: goldToLuong(r.giaban), product: String(r.tensp || r.masp) }) : null;
+  };
+  const sjc = row((code, name) => code === 'SJC' || isSjcBar(name));
+  const ring = row((code, name) => code === 'N24K' || (/nhẫn/i.test(name) && /99[.,]?9[.,]?9/.test(name)));
+  return sjc || ring ? { sjc, ring, asOf: vnDateTime(o.updateDate), branch: o.chinhanh || null } : null;
+}
+
+/** Bảo Tín Minh Châu getpricebtmc → { sjc, ring, asOf }; mỗi dòng có khoá đánh số "@n_1", "@pb_1", "@ps_1", "@d_1"…; giá đồng/chỉ. */
+export function parseBtmcGold(json) {
+  const o = typeof json === 'string' ? JSON.parse(json) : json;
+  let rows = o?.DataList?.Data;
+  if (rows && !Array.isArray(rows)) rows = [rows];
+  if (!Array.isArray(rows) || !rows.length) return null;
+  const flat = rows.map((r) => {
+    const f = (p) => { const k = Object.keys(r || {}).find((x) => new RegExp(`^@${p}_\\d+$`).test(x)); return k ? r[k] : null; };
+    return { name: String(f('n') || ''), purity: String(f('h') || ''), buy: goldToLuong(f('pb')), sell: goldToLuong(f('ps')), at: f('d') };
+  });
+  const row = (fn) => { const r = flat.find((x) => fn(x) && saneGold(x)); return r ? { ...saneGold({ buy: r.buy, sell: r.sell }), product: r.name, at: r.at } : null; };
+  const sjc = row((x) => /sjc/i.test(x.name) && /miếng/i.test(x.name));
+  const ring = row((x) => /nhẫn/i.test(x.name) && /99[.,]?9[.,]?9/.test(x.purity + x.name));
+  if (!sjc && !ring) return null;
+  const asOf = vnDateTime((sjc || ring).at);
+  delete sjc?.at; delete ring?.at;
+  return { sjc, ring, asOf };
+}
+
+/** DOJI XML (<DGPlist><DateTime/><Row Name Key Sell Buy/>) → { sjc, ring, asOf }; giá nghìn đồng/lượng (hoặc /chỉ, tự nhận theo độ lớn). */
+export function parseDojiGoldXml(xml) {
+  const block = /<DGPlist\b[^>]*>([\s\S]*?)<\/DGPlist>/i.exec(xml || '')?.[1];
+  if (!block) return null;
+  const rows = [...block.matchAll(/<Row\b[^>]*\/?>/gi)].map((m) => ({ name: attr(m[0], 'Name') || '', key: attr(m[0], 'Key') || '', buy: goldToLuong(attr(m[0], 'Buy')), sell: goldToLuong(attr(m[0], 'Sell')) }));
+  const row = (fn) => { const r = rows.find((x) => fn(x) && saneGold(x)); return r ? { ...saneGold({ buy: r.buy, sell: r.sell }), product: r.name } : null; };
+  // Ưu tiên dòng SJC thuần (không phải "AVPL / SJC"), bán lẻ.
+  const sjc = row((x) => /^sjc\b/i.test(x.name.trim()) || /^sjc/i.test(x.key)) || row((x) => /sjc/i.test(x.name + x.key));
+  const ring = row((x) => /nhẫn|nhan/i.test(x.name + x.key) && /9999/.test(x.name + x.key));
+  if (!sjc && !ring) return null;
+  return { sjc, ring, asOf: vnDateTime(stripTags(/<DateTime>([\s\S]*?)<\/DateTime>/i.exec(block)?.[1] || '')) };
+}
+
+const round2 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
+/** Kết quả chỉ số hợp lệ (500–3000 điểm) hoặc null. */
+export function saneIndex(x) {
+  if (!x || !inRange(x.value, SANE.vnindex)) return null;
+  return { value: round2(x.value), change: round2(x.change), changePct: round2(x.changePct), asOf: x.asOf || null };
+}
+/** SSI iBoard exchange-index/VNINDEX → { value, change, changePct, asOf } */
+export function parseSsiIndex(json) {
+  const o = typeof json === 'string' ? JSON.parse(json) : json;
+  const d = o?.data;
+  if (!d || typeof d.indexValue !== 'number') return null;
+  const change = typeof d.change === 'number' ? d.change : (typeof d.prevIndexValue === 'number' ? d.indexValue - d.prevIndexValue : null);
+  const changePct = typeof d.changePercent === 'number' ? d.changePercent : (typeof d.prevIndexValue === 'number' && d.prevIndexValue ? (change / d.prevIndexValue) * 100 : null);
+  return saneIndex({ value: d.indexValue, change, changePct, asOf: typeof d.time === 'number' ? isoVN(new Date(d.time)) : null });
+}
+/** VNDirect finfo v4/vnmarket_prices → bản ghi ngày mới nhất. */
+export function parseVndirectIndex(json) {
+  const o = typeof json === 'string' ? JSON.parse(json) : json;
+  const rows = (Array.isArray(o?.data) ? o.data : []).filter((r) => r && r.code === 'VNINDEX' && typeof r.close === 'number' && /^\d{4}-\d{2}-\d{2}$/.test(r.date || ''));
+  if (!rows.length) return null;
+  rows.sort((a, b) => (a.date < b.date ? 1 : -1));
+  const r = rows[0];
+  const time = /^\d{2}:\d{2}(:\d{2})?$/.test(r.time || '') ? (r.time.length === 5 ? r.time + ':00' : r.time) : '15:00:00';
+  return saneIndex({ value: r.close, change: r.change, changePct: r.pctChange, asOf: `${r.date}T${time}+07:00` });
+}
+/** CafeF lịch sử giá VNINDEX: "ThayDoi" của CafeF đôi khi sai (tham chiếu 0) → tự tính từ 2 phiên gần nhất. */
+export function parseCafefIndex(json) {
+  const o = typeof json === 'string' ? JSON.parse(json) : json;
+  const rows = (Array.isArray(o?.Data?.Data) ? o.Data.Data : []).map((r) => {
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(r?.Ngay || ''));
+    return m && typeof r.GiaDongCua === 'number' ? { date: `${m[3]}-${pad(m[2])}-${pad(m[1])}`, close: r.GiaDongCua } : null;
+  }).filter(Boolean).sort((a, b) => (a.date < b.date ? 1 : -1));
+  if (!rows.length) return null;
+  const [cur, prev] = rows;
+  return saneIndex({ value: cur.close, change: prev ? cur.close - prev.close : null, changePct: prev && prev.close ? ((cur.close - prev.close) / prev.close) * 100 : null, asOf: cur.date });
+}
+
 /** RSS 2.0 → [{ title, link, publishedAt }] (chỉ tiêu đề, link, giờ — không lấy nội dung). */
 export function parseRss(xml) {
   const out = [];
@@ -178,6 +307,88 @@ export function pickNews(lists, { now = new Date(), max = 8, perSource = 3, hour
   return out;
 }
 
+/** Lỗi mạng → chữ ngắn dễ đọc trong bảng tóm tắt (kèm mã lỗi gốc như ECONNRESET, ENOTFOUND nếu có). */
+export function errText(e) {
+  if (e?.name === 'AbortError') return `quá ${TIMEOUT_MS / 1000}s`;
+  const code = e?.cause?.code || e?.cause?.message;
+  return `${String(e?.message || e)}${code ? ` (${code})` : ''}`.slice(0, 120);
+}
+
+// ================================================================ chuỗi nguồn dự phòng (fetcher tiêm vào được để test)
+/**
+ * Thử lần lượt các nguồn của một chỉ số; mỗi lần thử ghi 1 dòng vào report {metric, source, ok, detail}.
+ * get(url, opts) → Promise<string>. Nguồn lỗi/không đọc được/ngoài khoảng → sang nguồn sau.
+ */
+async function tryChain(metric, steps, get, report, accept) {
+  for (const s of steps) {
+    try {
+      const v = await s.run(get);
+      const ok = accept(v);
+      report.push({ metric, source: s.label, ok: !!ok, detail: ok ? s.describe?.(v) || 'đạt' : 'không đọc được dữ liệu hợp lệ' });
+      if (ok) return v;
+    } catch (e) {
+      report.push({ metric, source: s.label, ok: false, detail: errText(e) });
+    }
+  }
+  return null;
+}
+const hdr = (src, accept = 'application/json, text/plain, */*') => ({ headers: { Referer: src.referer || src.page, Accept: accept } });
+const tagGold = (g, src) => {
+  if (!g) return null;
+  const one = (x) => { const s = saneGold(x); return s ? { ...s, source: { name: src.name, url: src.page }, asOf: g.asOf || null } : null; };
+  const sjc = one(g.sjc), ring = one(g.ring);
+  return sjc || ring ? { sjc, ring } : null;
+};
+const fmtM = (v) => (v == null ? '—' : `${(v / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tr`);
+const descGold = (g) => [g.sjc && `miếng ${fmtM(g.sjc.sell)}`, g.ring && `nhẫn ${fmtM(g.ring.sell)}`].filter(Boolean).join(', ');
+
+export const GOLD_STEPS = [
+  { label: 'SJC (JSON GET)', run: async (get) => tagGold(parseSjcJson(await get(SOURCES.sjcJson.url, hdr({ referer: 'https://sjc.com.vn/' }))), SOURCES.sjcJson) },
+  { label: 'SJC (JSON POST)', run: async (get) => tagGold(parseSjcJson(await get(SOURCES.sjcJson.url, { method: 'POST', body: 'method=GetCurrentGoldPricesByBranch&BranchId=1', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: 'https://sjc.com.vn/' } })), SOURCES.sjcJson) },
+  { label: 'SJC (XML)', run: async (get) => tagGold(parseSjcXml(await get(SOURCES.sjcXml.url, hdr({ referer: 'https://sjc.com.vn/' }, 'application/xml, text/xml, */*'))), SOURCES.sjcXml) },
+  { label: 'PNJ (API)', run: async (get) => tagGold(parsePnjGold(await get(SOURCES.pnj.url, hdr(SOURCES.pnj))), SOURCES.pnj) },
+  { label: 'Bảo Tín Minh Châu (API)', run: async (get) => tagGold(parseBtmcGold(await get(SOURCES.btmc.url, hdr(SOURCES.btmc))), SOURCES.btmc) },
+  { label: 'DOJI (XML)', run: async (get) => tagGold(parseDojiGoldXml(await get(SOURCES.doji.url, hdr(SOURCES.doji, 'application/xml, text/xml, */*'))), SOURCES.doji) },
+].map((s) => ({ ...s, describe: descGold }));
+
+/**
+ * Vàng miếng và vàng nhẫn lấy độc lập: mỗi loại lấy từ nguồn đầu tiên có giá hợp lệ của loại đó
+ * (VD SJC hỏng → miếng và nhẫn cùng lấy ở PNJ; nếu PNJ thiếu nhẫn thì nhẫn lấy ở BTMC).
+ * → { sjc: {buy, sell, product?, source, asOf} | null, ring: … | null }
+ */
+export async function fetchGold(get, report = []) {
+  const out = { sjc: null, ring: null };
+  for (const s of GOLD_STEPS) {
+    if (out.sjc && out.ring) break;
+    await tryChain('Vàng', [s], get, report, (g) => {
+      if (!g) return false;
+      if (!out.sjc && g.sjc) out.sjc = g.sjc;
+      if (!out.ring && g.ring) out.ring = g.ring;
+      return true;
+    });
+  }
+  return out.sjc || out.ring ? out : null;
+}
+
+const tagIdx = (x, src) => (x ? { ...x, source: { name: src.name, url: src.page } } : null);
+export const VNINDEX_STEPS = [
+  { label: 'SSI iBoard', run: async (get) => tagIdx(parseSsiIndex(await get(SOURCES.ssi.url, hdr(SOURCES.ssi))), SOURCES.ssi) },
+  { label: 'VNDirect finfo', run: async (get) => tagIdx(parseVndirectIndex(await get(SOURCES.vndirect.url, hdr(SOURCES.vndirect))), SOURCES.vndirect) },
+  { label: 'CafeF', run: async (get) => tagIdx(parseCafefIndex(await get(SOURCES.cafef.url, hdr(SOURCES.cafef))), SOURCES.cafef) },
+].map((s) => ({ ...s, describe: (x) => `${x.value} điểm (${x.change >= 0 ? '+' : ''}${x.change ?? '?'})` }));
+export const fetchVnIndex = (get, report = []) => tryChain('VN-Index', VNINDEX_STEPS, get, report, (x) => !!x);
+
+/** Bảng tóm tắt nguồn (Markdown) cho console và $GITHUB_STEP_SUMMARY. */
+export function formatReport(report, { title = 'Nguồn số liệu thị trường' } = {}) {
+  const cell = (s) => String(s ?? '').replace(/\|/g, '/').replace(/\n/g, ' ');
+  const lines = [`### ${title}`, '', '| Chỉ số | Nguồn | Kết quả | Chi tiết |', '|---|---|---|---|'];
+  for (const r of report) lines.push(`| ${cell(r.metric)} | ${cell(r.source)} | ${r.ok ? '✅ đạt' : '❌ lỗi'} | ${cell(r.detail)} |`);
+  const metrics = [...new Set(report.map((r) => r.metric))];
+  const failed = metrics.filter((m) => !report.some((r) => r.metric === m && r.ok));
+  lines.push('', failed.length ? `**Chưa lấy được:** ${failed.join(', ')} (để trống + ghi chú, không bịa số).` : '**Mọi chỉ số đều lấy được từ ít nhất một nguồn.**');
+  return lines.join('\n') + '\n';
+}
+
 // ================================================================ ghép thành file
 const change = (cur, prev) => (typeof cur === 'number' && typeof prev === 'number' ? Math.round((cur - prev) * 100) / 100 : null);
 const changePct = (cur, prev) => (typeof cur === 'number' && typeof prev === 'number' && prev ? Math.round(((cur - prev) / prev) * 10000) / 100 : null);
@@ -187,17 +398,27 @@ const missing = (id, name, unit, src, why) => ({ id, name, value: null, unit, ch
  * buildDaily({ vcb, coin, gold, news, prev, weekly, now }) → object latest.json.
  * prev: bản ngày trước (để tính thay đổi cho USD, vàng). weekly: nội dung weekly.json (hoặc null).
  */
-export function buildDaily({ vcb = null, coin = null, gold = null, news = [], prev = null, weekly = null, now = new Date() } = {}) {
+export function buildDaily({ vcb = null, coin = null, gold = null, vnindex = null, news = [], prev = null, weekly = null, now = new Date() } = {}) {
   const pv = (id, f = 'value') => prev?.indicators?.find((i) => i.id === id)?.[f];
   const ind = [];
   ind.push(ratesIndicator(weekly));
-  ind.push(missing('vnindex', 'VN-Index', 'điểm', SOURCES.vnindexPage, 'Chưa có nguồn dữ liệu công khai ổn định để tự cập nhật. Bấm nguồn để xem trên trang HOSE.'));
-  const goldInd = (id, name, g) => (g && (g.sell != null || g.buy != null)
-    ? { id, name, value: g.sell ?? g.buy, unit: 'VND/lượng', buy: g.buy, sell: g.sell, change: change(g.sell ?? g.buy, pv(id)), changePct: changePct(g.sell ?? g.buy, pv(id)),
-      asOf: gold.asOf || isoVN(now), source: { name: SOURCES.sjcJson.name, url: SOURCES.sjcJson.page }, note: 'Giá tại TP.HCM. Thay đổi so với bản ngày trước, theo giá bán ra.' }
-    : missing(id, name, 'VND/lượng', SOURCES.sjcJson, 'Hôm nay chưa lấy được giá từ SJC. Bấm nguồn để xem trực tiếp.'));
-  ind.push(goldInd('vang-sjc', 'Vàng miếng SJC', gold?.sjc));
-  ind.push(goldInd('vang-nhan', 'Vàng nhẫn SJC 99,99', gold?.ring));
+  ind.push(vnindex && typeof vnindex.value === 'number'
+    ? { id: 'vnindex', name: 'VN-Index', value: vnindex.value, unit: 'điểm', change: vnindex.change ?? null, changePct: vnindex.changePct ?? null,
+      asOf: vnindex.asOf || isoVN(now), source: vnindex.source || { name: SOURCES.vnindexPage.name, url: SOURCES.vnindexPage.page },
+      note: `Điểm phiên gần nhất, thay đổi so với phiên trước. Số lấy qua ${vnindex.source?.name || 'nguồn công khai'}.` }
+    : missing('vnindex', 'VN-Index', 'điểm', SOURCES.vnindexPage, 'Hôm nay chưa lấy được VN-Index từ SSI, VNDirect hay CafeF. Bấm nguồn để xem trên trang HOSE.'));
+  // gold.sjc / gold.ring có thể mang source + asOf riêng (nguồn dự phòng); thiếu thì hiểu là SJC.
+  const goldInd = (id, kind, g) => {
+    if (!g || (g.sell == null && g.buy == null)) return missing(id, kind === 'sjc' ? 'Vàng miếng SJC' : 'Vàng nhẫn 99,99', 'VND/lượng', SOURCES.sjcJson, 'Hôm nay chưa lấy được giá vàng từ SJC, PNJ, Bảo Tín Minh Châu hay DOJI. Bấm nguồn để xem trực tiếp.');
+    const src = g.source || { name: SOURCES.sjcJson.name, url: SOURCES.sjcJson.page };
+    const atSjc = src.name === SOURCES.sjcJson.name;
+    const name = kind === 'sjc' ? 'Vàng miếng SJC' : atSjc ? 'Vàng nhẫn SJC 99,99' : `Vàng nhẫn 99,99 (${src.name})`;
+    const what = kind === 'sjc' ? (atSjc ? 'Giá tại SJC, TP.HCM.' : `Giá vàng miếng SJC tại ${src.name}.`) : (atSjc ? 'Giá tại SJC, TP.HCM.' : `Giá ${g.product || 'vàng nhẫn 99,99'} tại ${src.name}.`);
+    return { id, name, value: g.sell ?? g.buy, unit: 'VND/lượng', buy: g.buy ?? null, sell: g.sell ?? null, change: change(g.sell ?? g.buy, pv(id)), changePct: changePct(g.sell ?? g.buy, pv(id)),
+      asOf: g.asOf || gold.asOf || isoVN(now), source: { name: src.name, url: src.url }, note: `${what} Thay đổi so với bản ngày trước, theo giá bán ra.` };
+  };
+  ind.push(goldInd('vang-sjc', 'sjc', gold?.sjc));
+  ind.push(goldInd('vang-nhan', 'ring', gold?.ring));
   ind.push(vcb && vcb.sell != null
     ? { id: 'usd-vnd', name: 'USD/VND (Vietcombank bán ra)', value: vcb.sell, unit: 'VND/USD', buy: vcb.buy, sell: vcb.sell, change: change(vcb.sell, pv('usd-vnd')), changePct: changePct(vcb.sell, pv('usd-vnd')),
       asOf: vcb.asOf || isoVN(now), source: { name: SOURCES.vcb.name, url: SOURCES.vcb.page }, note: 'Giá bán chuyển khoản/tiền mặt tại Vietcombank. Thay đổi so với bản ngày trước.' }
@@ -259,16 +480,13 @@ export function filesToPrune(names, today, keep = KEEP_DAYS) {
 }
 
 // ================================================================ chạy thật
-async function get(url, { method = 'GET', body, headers = {}, timeout = 15000 } = {}) {
+export async function get(url, { method = 'GET', body, headers = {}, timeout = TIMEOUT_MS } = {}) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeout);
   try {
-    const res = await fetch(url, { method, body, headers: { 'User-Agent': UA, Accept: '*/*', ...headers }, signal: ctl.signal });
+    const res = await fetch(url, { method, body, headers: { 'User-Agent': UA, Accept: '*/*', 'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8', ...headers }, signal: ctl.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.text();
   } finally { clearTimeout(t); }
-}
-async function attempt(label, fn) {
-  try { const v = await fn(); console.log(`  ${v ? '✓' : '✗'} ${label}${v ? '' : ' (không đọc được dữ liệu)'}`); return v || null; } catch (e) { console.log(`  ✗ ${label}: ${e.message}`); return null; }
 }
 const readJson = (p) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
 const writeJson = (p, o) => writeFileSync(p, JSON.stringify(o, null, 2) + '\n');
@@ -294,21 +512,27 @@ async function main() {
   }
 
   const now = new Date();
-  console.log('Lấy số liệu:');
-  const vcb = await attempt('Tỷ giá Vietcombank', async () => parseVcbXml(await get(SOURCES.vcb.url)));
-  const coin = await attempt('CoinGecko BTC/ETH', async () => { const c = parseCoinGecko(await get(SOURCES.coingecko.url, { headers: { Accept: 'application/json' } })); return c.btc || c.eth ? c : null; });
-  // Thử GET trước (trang trả JSON đủ dữ liệu), rồi mới thử POST theo chi nhánh, cuối cùng là XML.
-  let gold = await attempt('Giá vàng SJC (JSON GET)', async () => { const g = parseSjcJson(await get(SOURCES.sjcJson.url, { headers: { Referer: 'https://sjc.com.vn/', Accept: 'application/json, text/plain, */*' } })); return g?.sjc || g?.ring ? g : null; });
-  if (!gold) gold = await attempt('Giá vàng SJC (JSON)', async () => { const g = parseSjcJson(await get(SOURCES.sjcJson.url, { method: 'POST', body: 'method=GetCurrentGoldPricesByBranch&BranchId=1', headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })); return g?.sjc || g?.ring ? g : null; });
-  if (!gold) gold = await attempt('Giá vàng SJC (XML)', async () => { const g = parseSjcXml(await get(SOURCES.sjcXml.url)); return g?.sjc || g?.ring ? g : null; });
-  console.log('Lấy tin (RSS):');
+  const report = [];
+  const rec = (metric, source, v, detail) => { report.push({ metric, source, ok: !!v, detail: v ? detail(v) : 'không đọc được dữ liệu hợp lệ' }); return v || null; };
+  const fail = (metric, source, e) => { report.push({ metric, source, ok: false, detail: errText(e) }); return null; };
+  const vcb = await get(SOURCES.vcb.url, hdr(SOURCES.vcb, 'application/xml, text/xml, */*')).then((t) => rec('USD/VND', 'Vietcombank', parseVcbXml(t), (v) => `bán ${v.sell}`), (e) => fail('USD/VND', 'Vietcombank', e));
+  const coin = await get(SOURCES.coingecko.url, hdr(SOURCES.coingecko)).then((t) => { const c = parseCoinGecko(t); return rec('BTC/ETH', 'CoinGecko', c.btc || c.eth ? c : null, (v) => `BTC $${v.btc?.usd ?? '?'}, ETH $${v.eth?.usd ?? '?'}`); }, (e) => fail('BTC/ETH', 'CoinGecko', e));
+  const gold = await fetchGold(get, report);
+  const vnindex = await fetchVnIndex(get, report);
   const lists = [];
-  for (const f of FEEDS) { const items = await attempt(f.name, async () => { const r = parseRss(await get(f.url)); return r.length ? r : null; }); if (items) lists.push({ source: f, items }); }
+  for (const f of FEEDS) {
+    const items = await get(f.url, hdr({ page: f.url }, 'application/rss+xml, application/xml, text/xml, */*')).then((t) => { const r = parseRss(t); return rec('Tin RSS', f.name, r.length ? r : null, (v) => `${v.length} tin`); }, (e) => fail('Tin RSS', f.name, e));
+    if (items) lists.push({ source: f, items });
+  }
+  report.push({ metric: 'Lãi suất 12 tháng', source: 'weekly.json (tóm tắt thứ Hai)', ok: !!weekly?.rates?.banks?.length, detail: weekly?.rates?.banks?.length ? `${weekly.rates.banks.length} ngân hàng, ngày ${weekly.rates.asOf || '?'}` : 'chưa có bảng lãi suất tuần' });
+  const summary = formatReport(report);
+  console.log(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) { try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n'); } catch (e) { console.log('  ! Không ghi được GITHUB_STEP_SUMMARY:', e.message); } }
 
   const today = vnDate(now);
   const prevName = readdirSync(DIR).filter((n) => /^\d{4}-\d{2}-\d{2}\.json$/.test(n) && n.slice(0, 10) < today).sort().pop();
   const prev = prevName ? readJson(join(DIR, prevName)) : null;
-  const data = buildDaily({ vcb, coin, gold, news: pickNews(lists, { now }), prev, weekly, now });
+  const data = buildDaily({ vcb, coin, gold, vnindex, news: pickNews(lists, { now }), prev, weekly, now });
 
   if (!hasAnyData(data)) { console.log('✗ Không lấy được số liệu hay tin nào (mất mạng?). Giữ nguyên latest.json cũ.'); return 1; }
   const v = validateMarket(data, { strict: true, now });

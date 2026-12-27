@@ -352,6 +352,122 @@ test('buildDaily khi mất mạng: mọi chỉ số null + note, hasAnyData = fa
   assert.equal(d.weekly, null);
   assert.equal(validateMarket(d, { strict: true, now: NOW }).ok, true);
 });
+console.log('fetch-market.mjs (nguồn dự phòng vàng, VN-Index)');
+test('goldToLuong: nhận đơn vị theo độ lớn, ngoài khoảng → null', () => {
+  assert.equal(FM.goldToLuong(13550), 135500000);        // nghìn đồng/chỉ (PNJ)
+  assert.equal(FM.goldToLuong('135,500'), 135500000);    // nghìn đồng/lượng (DOJI)
+  assert.equal(FM.goldToLuong('13550000'), 135500000);   // đồng/chỉ (BTMC)
+  assert.equal(FM.goldToLuong(135500000), 135500000);    // đồng/lượng (SJC JSON)
+  for (const v of [0, -1, '', null, '-', 1234, 1e9, 'abc']) assert.equal(FM.goldToLuong(v), null, String(v));
+});
+test('saneGold: ngoài 50–300 triệu/lượng hoặc mua > bán → bỏ', () => {
+  assert.deepEqual(FM.saneGold({ buy: 131.5e6, sell: 135.5e6 }), { buy: 131.5e6, sell: 135.5e6 });
+  assert.equal(FM.saneGold({ buy: 13.15e6, sell: 13.55e6 }), null);
+  assert.equal(FM.saneGold({ buy: 140e6, sell: 135e6 }), null);
+  assert.deepEqual(FM.saneGold({ buy: null, sell: 135e6 }), { buy: null, sell: 135e6 });
+});
+test('vnDateTime: hai thứ tự ngày/giờ', () => {
+  assert.equal(FM.vnDateTime('26/12/2026 09:07:15'), '2026-12-26T09:07:15+07:00');
+  assert.equal(FM.vnDateTime('26/12/2026 08:47'), '2026-12-26T08:47:00+07:00');
+  assert.equal(FM.vnDateTime('08:35 26/12/2026'), '2026-12-26T08:35:00+07:00');
+  assert.equal(FM.vnDateTime(''), null);
+});
+test('parsePnjGold: vàng miếng SJC + nhẫn trơn PNJ, nghìn/chỉ → đồng/lượng', () => {
+  const g = FM.parsePnjGold(fx('pnj-gold.json'));
+  assert.deepEqual(g.sjc, { buy: 131500000, sell: 135500000, product: 'Vàng miếng SJC 999.9' });
+  assert.deepEqual(g.ring, { buy: 126000000, sell: 130500000, product: 'Nhẫn Trơn PNJ 999.9' });
+  assert.equal(g.asOf, '2026-12-26T09:07:15+07:00');
+  assert.equal(FM.parsePnjGold({ data: [] }), null);
+  assert.equal(FM.parsePnjGold({ data: [{ masp: 'SJC', tensp: 'Vàng miếng SJC', giaban: 1, giamua: 1 }] }), null);
+});
+test('parseBtmcGold: khoá đánh số @n_/@pb_/@ps_, đồng/chỉ → đồng/lượng', () => {
+  const g = FM.parseBtmcGold(fx('btmc-gold.json'));
+  assert.deepEqual(g.sjc, { buy: 131500000, sell: 135500000, product: 'VÀNG MIẾNG SJC (Vàng SJC)' });
+  assert.deepEqual(g.ring, { buy: 126500000, sell: 130000000, product: 'NHẪN TRÒN TRƠN (Vàng Rồng Thăng Long)' });
+  assert.equal(g.asOf, '2026-12-26T08:47:00+07:00');
+  assert.equal(FM.parseBtmcGold({}), null);
+});
+test('parseDojiGoldXml: ưu tiên dòng SJC thuần, nhẫn 9999', () => {
+  const g = FM.parseDojiGoldXml(fx('doji-gold.xml'));
+  assert.deepEqual(g.sjc, { buy: 131500000, sell: 135500000, product: 'SJC - Bán Lẻ' });
+  assert.equal(g.ring.sell, 130500000); assert.match(g.ring.product, /Nhẫn Tròn 9999/);
+  assert.equal(g.asOf, '2026-12-26T08:35:00+07:00');
+  assert.equal(FM.parseDojiGoldXml('<html>403</html>'), null);
+});
+test('VN-Index: SSI, VNDirect, CafeF cùng ra 1573,14 (+2,03)', () => {
+  assert.deepEqual(FM.parseSsiIndex(fx('ssi-vnindex.json')), { value: 1573.14, change: 2.03, changePct: 0.13, asOf: FM.isoVN(new Date(1798185905039)) });
+  assert.deepEqual(FM.parseVndirectIndex(fx('vndirect-vnindex.json')), { value: 1573.14, change: 2.03, changePct: 0.13, asOf: '2026-12-25T15:12:07+07:00' });
+  assert.deepEqual(FM.parseCafefIndex(fx('cafef-vnindex.json')), { value: 1573.14, change: 2.03, changePct: 0.13, asOf: '2026-12-25' });
+  assert.equal(FM.parseSsiIndex({ data: { indexValue: 157314 } }), null);   // ngoài 500–3000
+  assert.equal(FM.parseVndirectIndex({ data: [] }), null);
+  assert.equal(FM.parseCafefIndex({ Data: { Data: [] } }), null);
+});
+
+/** fetcher giả: url chứa khoá → trả fixture; không khớp → lỗi HTTP 403 (như bị chặn). */
+const fakeGet = (map) => async (url) => {
+  const k = Object.keys(map).find((x) => url.includes(x));
+  if (!k) throw new Error('HTTP 403');
+  if (map[k] instanceof Error) throw map[k];
+  return map[k];
+};
+async function atest(name, fn) {
+  try { await fn(); pass++; console.log('  ✓', name); } catch (e) { fail++; console.log('  ✗', name, '\n    ', e.message); }
+}
+await atest('fetchGold: SJC bị chặn → lấy PNJ, ghi tên nguồn PNJ; báo cáo đủ các lần thử', async () => {
+  const report = [];
+  const g = await FM.fetchGold(fakeGet({ 'pnj.io': fx('pnj-gold.json') }), report);
+  assert.equal(g.sjc.source.name, 'PNJ'); assert.equal(g.sjc.sell, 135500000); assert.equal(g.ring.source.name, 'PNJ');
+  assert.deepEqual(report.map((r) => [r.source, r.ok]), [['SJC (JSON GET)', false], ['SJC (JSON POST)', false], ['SJC (XML)', false], ['PNJ (API)', true]]);
+  assert.match(report[0].detail, /403/);
+});
+await atest('fetchGold: SJC đạt thì không gọi nguồn sau; nguồn trả số sai đơn vị bị bỏ', async () => {
+  const report = [];
+  const g = await FM.fetchGold(fakeGet({ 'PriceService': fx('sjc.json') }), report);
+  assert.equal(g.sjc.source.name, 'SJC'); assert.equal(report.length, 1);
+  const r2 = [];
+  const bad = JSON.stringify({ data: [{ masp: 'SJC', tensp: 'Vàng miếng SJC', giaban: 999, giamua: 900 }] });
+  const g2 = await FM.fetchGold(fakeGet({ 'pnj.io': bad, 'btmc.vn': fx('btmc-gold.json') }), r2);
+  assert.equal(g2.sjc.source.name, 'Bảo Tín Minh Châu');
+  assert.equal(r2.find((r) => r.source === 'PNJ (API)').ok, false);
+});
+await atest('fetchGold: mọi nguồn lỗi → null (không bịa số)', async () => {
+  const report = [];
+  assert.equal(await FM.fetchGold(fakeGet({}), report), null);
+  assert.equal(report.length, FM.GOLD_STEPS.length); assert.ok(report.every((r) => !r.ok));
+});
+await atest('fetchVnIndex: SSI lỗi → VNDirect; tất cả lỗi → null', async () => {
+  const report = [];
+  const x = await FM.fetchVnIndex(fakeGet({ 'iboard-query': '<html>blocked</html>', 'vndirect': fx('vndirect-vnindex.json') }), report);
+  assert.equal(x.value, 1573.14); assert.equal(x.source.name, 'VNDirect');
+  assert.deepEqual(report.map((r) => r.ok), [false, true]);
+  assert.equal(await FM.fetchVnIndex(fakeGet({}), []), null);
+});
+await atest('buildDaily với nguồn dự phòng: tên + note ghi rõ hãng, VN-Index có số, hợp lệ --strict', async () => {
+  const gold = await FM.fetchGold(fakeGet({ 'pnj.io': fx('pnj-gold.json') }));
+  const vnindex = await FM.fetchVnIndex(fakeGet({ 'cafef.vn': fx('cafef-vnindex.json') }));
+  const d = FM.buildDaily({ gold, vnindex, prev: { indicators: [{ id: 'vang-sjc', value: 135e6 }] }, now: NOW });
+  const g = (id) => d.indicators.find((i) => i.id === id);
+  assert.equal(g('vang-sjc').name, 'Vàng miếng SJC'); assert.equal(g('vang-sjc').source.name, 'PNJ');
+  assert.match(g('vang-sjc').note, /Giá vàng miếng SJC tại PNJ/); assert.equal(g('vang-sjc').change, 500000);
+  assert.equal(g('vang-nhan').name, 'Vàng nhẫn 99,99 (PNJ)'); assert.match(g('vang-nhan').note, /Nhẫn Trơn PNJ 999\.9 tại PNJ/);
+  assert.equal(g('vnindex').value, 1573.14); assert.equal(g('vnindex').change, 2.03); assert.equal(g('vnindex').source.name, 'CafeF');
+  assert.equal(g('vnindex').asOf, '2026-12-25');
+  const v = validateMarket(d, { strict: true, now: NOW });
+  assert.equal(v.ok, true, v.errors.join('\n'));
+});
+test('formatReport: bảng Markdown, liệt kê chỉ số chưa lấy được, không vỡ bảng khi chi tiết có "|"', () => {
+  const md = FM.formatReport([
+    { metric: 'Vàng', source: 'SJC (JSON GET)', ok: false, detail: 'HTTP 403 | bị chặn' },
+    { metric: 'Vàng', source: 'PNJ (API)', ok: true, detail: 'miếng 135,5 tr' },
+    { metric: 'VN-Index', source: 'SSI iBoard', ok: false, detail: 'quá 8s' },
+  ]);
+  assert.match(md, /\| Chỉ số \| Nguồn \| Kết quả \| Chi tiết \|/);
+  assert.match(md, /\| Vàng \| PNJ \(API\) \| ✅ đạt \| miếng 135,5 tr \|/);
+  assert.match(md, /HTTP 403 \/ bị chặn/);
+  assert.match(md, /Chưa lấy được:\*\* VN-Index/);
+  assert.match(FM.formatReport([{ metric: 'USD/VND', source: 'Vietcombank', ok: true, detail: 'x' }]), /Mọi chỉ số đều lấy được/);
+});
+
 test('filesToPrune: xoá bản ngày từ 30 ngày trở lên, giữ latest/weekly', () => {
   const names = ['latest.json', 'weekly.json', '2026-11-25.json', '2026-11-26.json', '2026-11-27.json', '2026-12-25.json', 'ghi-chu.txt'];
   assert.deepEqual(FM.filesToPrune(names, '2026-12-26'), ['2026-11-25.json', '2026-11-26.json']);
