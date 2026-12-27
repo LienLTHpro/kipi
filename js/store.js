@@ -84,6 +84,9 @@ function defaultSettings() {
     forecastBuffer: 0, // số dư tối thiểu muốn giữ khi dự báo 12 tháng (cờ short)
     // HOME_DASHBOARD_YCPT §5.3: ngày bắt đầu tính ngân sách (khởi tạo xong = hôm nay), trần mức hôm nay, tuần từ thứ Hai, để dành
     budgetStart: null, dailyCapMult: 1.5, weekStart: 1, savingPlan: { mode: 'auto' },
+    // PAYCYCLE_YCPT §3, §5: 'payday' = tháng chi tiêu tính từ ngày lương chính | 'calendar' = tháng dương lịch (mặc định của store;
+    // khởi tạo bật 'payday' khi lương chính có ngày cố định). trackFrom = ngày theo dõi chính thức; includeTrial = tính cả dữ liệu chạy thử vào thói quen
+    payCycle: 'calendar', trackFrom: null, includeTrial: false,
   };
 }
 function defaults() {
@@ -254,6 +257,30 @@ function ensureShape(s) {
   st.spendBoost = isObj(st.spendBoost) ? st.spendBoost : {};
   migrateIncomeV2(st);
   migrateHomeBudget(st);
+  migratePayCycle(st, o(s.settings));
+  return st;
+}
+
+// ---------------------------------------------------------------- Migrate chu kỳ lương (PAYCYCLE_YCPT §5)
+const MIG_PAY = 'paycycle-1';
+/**
+ * Chạy MỘT lần. Sổ cũ, file sao lưu, fixture chưa có payCycle → 'calendar' (số liệu không tự đổi). Nếu có lương chính ngày cố định,
+ * payCycleSuggest() trả gợi ý để Kế hoạch tháng/Cài đặt mời bật bằng 1 chạm (meta.payCycleChosen = người dùng đã chọn, không hỏi lại).
+ */
+function migratePayCycle(st, rawSettings) {
+  const migs = Array.isArray(st.meta.migrations) ? st.meta.migrations : [];
+  if (migs.includes(MIG_PAY)) return st;
+  const s = st.settings;
+  if (!['auto', 'payday', 'calendar'].includes(rawSettings.payCycle)) s.payCycle = 'calendar';
+  // hạng mục mới Sinh hoạt phí: thêm vào hũ đang chứa 'phung-duong' của công thức người dùng tự tạo
+  for (const f of st.formulas) {
+    if (!Array.isArray(f.buckets) || f.buckets.some((b) => (b.categoryIds || []).includes('sinh-hoat-phi'))) continue;
+    const b = f.buckets.find((x) => (x.categoryIds || []).includes('phung-duong')) || f.buckets.find((x) => (x.categoryIds || []).includes('hoa-don'));
+    if (b) b.categoryIds.push('sinh-hoat-phi');
+  }
+  if (!DATE_RE.test(s.trackFrom || '')) s.trackFrom = null;
+  s.includeTrial = s.includeTrial === true;
+  st.meta.migrations = [...migs, MIG_PAY];
   return st;
 }
 
@@ -2309,6 +2336,70 @@ function budgetStartOf() {
 }
 const clampYmd = (d, lo, hi) => (d < lo ? lo : d > hi ? hi : d);
 
+// ================================================================ Chu kỳ lương (docs/ba/PAYCYCLE_YCPT.md §3)
+const PAY_KINDS = ['luong', 'luong-huu'];
+/**
+ * Lương chính: nguồn nền loại lương/lương hưu, hằng tháng 1 lần, có ngày cố định; nhiều nguồn thì lấy nguồn số tiền lớn nhất.
+ * → { day, income } | null. Ngày lương rơi cuối tuần/lễ vẫn theo ngày khai (không dời).
+ */
+export function mainPayday({ now = new Date() } = {}) {
+  const today = todayStr(now);
+  let best = null;
+  for (const x of state.profile.incomes || []) {
+    if (!PAY_KINDS.includes(x.incomeKind) || !isBaseIncomeOf(x, { today })) continue;
+    const n = SCH.normalize(x);
+    if (n.freq !== 'month' || n.interval !== 1 || (n.days && n.days.length > 1) || n.day == null) continue;
+    const amt = Number(x.amount) || 0;
+    if (!best || amt > best.amt) best = { day: Math.round(n.day), income: x, amt };
+  }
+  return best ? { day: best.day, income: best.income } : null;
+}
+/** Ngày bắt đầu kỳ chi tiêu (2–31) hoặc 0 = tháng dương lịch. payCycle 'payday' ('auto' cũ) → ngày lương chính (nếu có, > 1); còn lại → 0. */
+export function payCycleDay() {
+  const m = state.settings.payCycle;
+  if (m !== 'payday' && m !== 'auto') return 0;
+  const mp = mainPayday();
+  return mp && mp.day > 1 ? Math.min(31, mp.day) : 0;
+}
+/** Có nên mời bật "tháng chi tiêu tính từ ngày lương" không → { day, income } | null (đang lịch dương, có lương chính ngày > 1, chưa từng chọn). */
+export function payCycleSuggest() {
+  if (state.settings.payCycle === 'payday' || state.settings.payCycle === 'auto' || state.meta.payCycleChosen) return null;
+  const mp = mainPayday();
+  return mp && mp.day > 1 ? mp : null;
+}
+/** Chọn chu kỳ: 'payday' | 'calendar' (ghi nhận đã chọn, không hỏi lại). */
+export function setPayCycle(mode) {
+  state.settings.payCycle = mode === 'payday' ? 'payday' : 'calendar';
+  state.meta.payCycleChosen = true;
+  persist();
+  return state.settings.payCycle;
+}
+const dmShort = (d) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
+/**
+ * Kỳ chi tiêu có khóa ym ('YYYY-MM' = tháng chứa ngày bắt đầu kỳ). Lịch dương: 1 → cuối tháng. Theo lương ngày P: P/ym → (P/ym+1) − 1.
+ * → { ym, from, to, days, payday (0 | P), label: 'Kỳ lương 5/1–4/2' | 'Tháng 1/2027' }
+ */
+export function budgetPeriod(ym, { payday } = {}) {
+  ym = ym || todayStr().slice(0, 7);
+  const P = payday ?? payCycleDay();
+  const [y, m] = ym.split('-').map(Number);
+  if (!P) {
+    const to = `${ym}-${pad(dim(y, m - 1))}`;
+    return { ym, from: ym + '-01', to, days: dim(y, m - 1), payday: 0, label: `Tháng ${m}/${y}` };
+  }
+  const from = ymdOf(y, m - 1, P), to = addDays(ymdOf(y, m, P), -1);
+  return { ym, from, to, days: dayDiff(from, to) + 1, payday: P, label: `Kỳ lương ${dmShort(from)}–${dmShort(to)}` };
+}
+/** Khóa kỳ chứa ngày d ('YYYY-MM-DD'). */
+export function periodKeyOf(d = todayStr(), { payday } = {}) {
+  const P = payday ?? payCycleDay();
+  const ym = d.slice(0, 7);
+  if (!P) return ym;
+  return d >= budgetPeriod(ym, { payday: P }).from ? ym : ymAdd(ym, -1);
+}
+/** Kỳ hiện tại (hoặc kỳ chứa ngày của now). */
+export function currentPeriod(now = new Date()) { return budgetPeriod(periodKeyOf(todayStr(now))); }
+
 /**
  * Phần chi linh hoạt (định nghĩa L ở §3.1) rơi vào [from, to], từng mẩu { categoryId, amount, date }:
  * chi tiêu thật (isConsume) chia đều theo monthShare (mẩu tháng k đặt vào cùng ngày của tháng k), BỎ giao dịch có recurringId hoặc fixed,
@@ -2349,8 +2440,8 @@ export function flexSpent({ from, to } = {}) {
  * Cố định của tháng (Q4): khoản hằng tháng theo lịch thật của tháng (khoản mới khai trong tháng vẫn tính đủ các hạn của tháng, sửa N4)
  * + phần trích quỹ perMonth của khoản theo kỳ. Trừ cả tháng, đã trả hay chưa. Hạn trước ngày bắt đầu coi như đã trả ngoài app (Q3).
  */
-function fixedOfMonth(ym, start) {
-  const from = ym + '-01', to = monthEndOf(ym);
+function fixedOfMonth(ym, start, range) {
+  const { from, to } = range || budgetPeriod(ym);
   const items = [];
   let monthly = 0, fund = 0;
   for (const r of state.recurrings) {
@@ -2413,8 +2504,8 @@ function savingOf(B, fixed) {
   return { total: 0, source: 'none', items: [] };
 }
 /** Thu nhập nền dùng cho ngân sách tháng ym: nền khai báo (xét startDate/endDate) hoặc thu thật trong tháng trừ thu thêm (V2). */
-function baseForMonth(ym, now) {
-  const from = ym + '-01', to = monthEndOf(ym);
+function baseForMonth(ym, now, range) {
+  const { from, to } = range || budgetPeriod(ym);
   const ib = incomeBase({ now, ym });
   const monthTx = state.transactions.filter((t) => t.date >= from && t.date <= to);
   const incomeLogged = monthTx.filter(isRealIncome).reduce((a, t) => a + effectiveAmount(t), 0);
@@ -2430,17 +2521,16 @@ function baseForMonth(ym, now) {
  */
 export function budgetPlan(ym, { now = new Date() } = {}) {
   const today = todayStr(now);
-  ym = ym || today.slice(0, 7);
-  const from = ym + '-01', to = monthEndOf(ym);
-  const [yy, mm] = ym.split('-').map(Number);
-  const days = dim(yy, mm - 1);
+  ym = ym || periodKeyOf(today);
+  const range = budgetPeriod(ym);
+  const { from, to, days } = range;
   const bs = budgetStartOf();
   const start = bs && bs > from ? bs : from;
   const started = start <= to;
   const periodDays = started ? dayDiff(start, to) + 1 : 0;
   const daysLeft = today > to || !started ? 0 : today < start ? periodDays : dayDiff(today, to) + 1;
-  const { base: B } = baseForMonth(ym, now);
-  const fixed = fixedOfMonth(ym, start);
+  const { base: B } = baseForMonth(ym, now, range);
+  const fixed = fixedOfMonth(ym, start, range);
   const saving = savingOf(B, fixed);
   const boost = Math.max(0, Math.round(Number(state.spendBoost?.[ym]) || 0));
   const total = state.budgets.find((b) => b.scope === 'total' && Number(b.amount) > 0);
@@ -2455,7 +2545,7 @@ export function budgetPlan(ym, { now = new Date() } = {}) {
   else status = 'no-income';
   const exact = flexBase / days;
   return {
-    ym, days, start, daysLeft, incomeBase: Math.round(B), fixed, saving, boost, cap,
+    ym, from, to, label: range.label, payday: range.payday, days, start, daysLeft, incomeBase: Math.round(B), fixed, saving, boost, cap,
     flexMonth: flexBase + boost,
     flexPeriod: started ? Math.round(flexBase * periodDays / days) + boost : 0,
     dailyNorm: Math.round(exact), dailyNormExact: exact, status, shortBy,
@@ -2466,9 +2556,9 @@ export function budgetPlan(ym, { now = new Date() } = {}) {
 function guideOf(plan, today) {
   const capMult = capMultOf(), exact = plan.dailyNormExact, norm = plan.dailyNorm;
   const spentToday = flexSpent({ from: today, to: today });
-  const to = monthEndOf(plan.ym);
+  const to = plan.to || monthEndOf(plan.ym);
   const none = { norm, capMult, cap: 0, capped: false, spentToday, leftToday: 0, remainingStart: 0, daysLeft: plan.daysLeft, level: 'none', surplus: 0, projected: null, monthOver: 0, capSurplus: 0 };
-  if (plan.status === 'no-income' || today < plan.start || today > to || today.slice(0, 7) !== plan.ym) return none;
+  if (plan.status === 'no-income' || today < plan.start || today > to || today < (plan.from || plan.ym + '-01')) return none;
   const spentBefore = today > plan.start ? flexSpent({ from: plan.start, to: addDays(today, -1) }) : 0;
   const R0 = plan.flexPeriod - spentBefore;
   const n = Math.max(1, plan.daysLeft);
@@ -2490,7 +2580,7 @@ function guideOf(plan, today) {
 /** §5.1 → { norm, capMult, cap, capped, spentToday, leftToday, remainingStart, daysLeft, level: 'ok'|'tight'|'over'|'none', surplus, projected: { x, extra }|null, monthOver, capSurplus } */
 export function dailyGuide(now = new Date()) {
   const today = todayStr(now);
-  return guideOf(budgetPlan(today.slice(0, 7), { now }), today);
+  return guideOf(budgetPlan(periodKeyOf(today), { now }), today);
 }
 const mondayOf = (d) => addDays(d, -((toDate(d).getDay() + 6) % 7));
 /** §5.1 Tuần thứ Hai → Chủ nhật (Q6). → { from, to, budget, spent, left, fixedDue: [{ id, name, due, amount, paid }] } */
@@ -2500,7 +2590,7 @@ export function weekPlan(now = new Date()) {
   const plans = {};
   let budget = 0;
   for (let i = 0; i < 7; i++) {
-    const d = addDays(from, i), ym = d.slice(0, 7);
+    const d = addDays(from, i), ym = periodKeyOf(d);
     const p = plans[ym] || (plans[ym] = budgetPlan(ym, { now }));
     if (p.status === 'no-income' || d < p.start) continue;
     budget += p.dailyNormExact;
@@ -2525,10 +2615,10 @@ export function weekPlan(now = new Date()) {
  * → [{ categoryId, name, icon, categoryIds, budget, baseBudget, spent, left, pct (tỷ lệ spent/budget: 0,81 = 81%), perDayLeft, over, source: 'user'|'history'|'template', auto }]
  */
 export function categoryPlan(ym, { now = new Date(), plan } = {}) {
-  ym = ym || todayStr(now).slice(0, 7);
+  ym = ym || periodKeyOf(todayStr(now));
   plan = plan || budgetPlan(ym, { now });
   const F = plan.flexMonth;
-  const to = monthEndOf(ym);
+  const to = plan.to || monthEndOf(ym);
   const userB = state.budgets.filter((b) => b.scope === 'category' && (b.period || 'month') === 'month' && b.refId && b.refId !== 'tiet-kiem' && Number(b.amount) > 0);
   if (F <= 0 && !userB.length) return [];
   const used = new Set();
@@ -2541,7 +2631,8 @@ export function categoryPlan(ym, { now = new Date(), plan } = {}) {
   }
   let R = Math.max(0, F - rows.reduce((s, r) => s + r.base, 0));
   let restSource = 'template';
-  const bl = categoryBaselineA({ store, now: toDate(ym + '-01'), months: 3 });
+  // PAYCYCLE_YCPT §5: chỉ dùng thói quen thực khi đã đủ 2 kỳ trọn (giai đoạn học); bỏ dữ liệu chạy thử trước trackFrom
+  const bl = habitStatus(now).ready ? categoryBaselineA({ store, now: toDate(ym + '-01'), months: 3, since: habitSince() }) : { enough: false, byCategory: {} };
   if (bl.enough) {
     restSource = 'history';
     const list = Object.entries(bl.byCategory).filter(([id, v]) => v > 0 && !used.has(id) && id !== 'tiet-kiem' && category(id));
@@ -2578,7 +2669,7 @@ export function categoryPlan(ym, { now = new Date(), plan } = {}) {
     byId(mv.from).budget -= a; byId(mv.to).budget += a;
   }
   // đã tiêu (từ ngày bắt đầu kỳ)
-  const sFrom = plan.start <= to ? plan.start : ym + '-01';
+  const sFrom = plan.start <= to ? plan.start : (plan.from || ym + '-01');
   const khac = rows[rows.length - 1];
   rows.forEach((r) => { r.spent = 0; });
   for (const x of flexShares(sFrom, to)) { (rows.find((r) => r.categoryIds.includes(x.categoryId)) || khac).spent += x.amount; }
@@ -2600,14 +2691,14 @@ export function streak(now = new Date()) {
   const today = todayStr(now);
   const first = oldestTxDate();
   if (!first) return { days: 0, shown: false };
-  const lower = [budgetStartOf() || first, first].sort().pop();
+  const lower = [budgetStartOf() || first, first, habitSince() || first].sort().pop();
   const y1 = addDays(today, -1), lo = [lower, addDays(today, -120)].sort().pop();
   const perDay = {};
   for (const x of flexShares(lo, y1)) perDay[x.date] = (perDay[x.date] || 0) + x.amount;
   const plans = {};
   let days = 0;
   for (let d = y1; d >= lo; d = addDays(d, -1)) {
-    const ym = d.slice(0, 7);
+    const ym = periodKeyOf(d);
     const p = plans[ym] || (plans[ym] = budgetPlan(ym, { now }));
     if (p.status === 'no-income' || p.dailyNormExact <= 0 || d < p.start) break;
     if ((perDay[d] || 0) > p.dailyNormExact) break;
@@ -2622,22 +2713,193 @@ export function streak(now = new Date()) {
  * → { status, plan, today, week, month: { budget, spent, left, boost, start, fromStart }, saving: { planned, done }, categories (top 5), categoriesTotal, tip, streak }
  */
 export function homeSummary(now = new Date(), { tip = true } = {}) {
-  const today = todayStr(now), ym = today.slice(0, 7);
+  const today = todayStr(now), ym = periodKeyOf(today);
   const plan = budgetPlan(ym, { now });
-  const to = monthEndOf(ym);
-  const sFrom = plan.start <= to ? plan.start : ym + '-01';
+  const to = plan.to;
+  const sFrom = plan.start <= to ? plan.start : plan.from;
   const mSpent = flexSpent({ from: sFrom, to });
-  const done = Math.round(state.transactions.filter((t) => isSaving(t) && t.date >= ym + '-01' && t.date <= to).reduce((s, t) => s + effectiveAmount(t), 0));
+  const done = Math.round(state.transactions.filter((t) => isSaving(t) && t.date >= plan.from && t.date <= to).reduce((s, t) => s + effectiveAmount(t), 0));
   const cats = categoryPlan(ym, { now, plan });
   const out = {
     status: plan.status, plan, today: guideOf(plan, today), week: weekPlan(now),
-    month: { budget: plan.flexPeriod, spent: mSpent, left: plan.flexPeriod - mSpent, boost: plan.boost, start: plan.start, fromStart: plan.start > ym + '-01' },
+    month: { budget: plan.flexPeriod, spent: mSpent, left: plan.flexPeriod - mSpent, boost: plan.boost, start: plan.start, fromStart: plan.start > plan.from,
+      from: plan.from, to: plan.to, label: plan.label, payday: plan.payday },
     saving: { planned: plan.saving.total, done },
     categories: cats.slice(0, 5), categoriesTotal: cats.length, tip: null, streak: streak(now),
   };
   if (tip) { try { out.tip = homeTipA({ store, now, summary: { ...out, allCategories: cats } }); } catch (e) { console.warn(e); out.tip = null; } }
   return out;
 }
+// ================================================================ Lịch chi trả tới kỳ lương sau (PAYCYCLE_YCPT §4)
+const isPaidDue = (src, kind, due) => {
+  if (handled(src, due)) return true;
+  const key = kind === 'in' ? 'incomeId' : 'recurringId', dkey = kind === 'in' ? 'incomeDue' : 'recurringDue';
+  return state.transactions.some((t) => t[key] === src.id && t[dkey] === due);
+};
+/** Ví có số dư thật (số dư đầu ≠ 0 ở ví tiêu được, hoặc đã điều chỉnh số dư) → dự báo theo số dư ví. */
+function hasWalletBalances() {
+  const sp = accounts().filter((a) => a.spendable);
+  if (sp.some((a) => (Number(a.openingBalance) || 0) !== 0)) return true;
+  return state.transactions.some((t) => t.type === 'dieu-chinh' && sp.some((a) => a.id === t.accountId));
+}
+/** Các hạn chi định kỳ (khoản đang bật, số tiền > 0, mọi loại trừ khoản thu) chưa trả trong [from, to]. */
+function outDues(from, to) {
+  const out = [];
+  for (const r of state.recurrings) {
+    if (!r || r.active === false || r.type === 'thu' || !(Number(r.amount) > 0)) continue;
+    for (const due of dueDates(r, from, to)) {
+      if (isPaidDue(r, 'out', due)) continue;
+      out.push({ date: due, due, kind: 'out', id: r.id, name: r.name, amount: Math.round(SCH.amountAt(r, due) || Number(r.amount)),
+        categoryId: r.categoryId, varies: !!r.amountVaries, saving: isSavingRec(r), remindDays: Number(r.remindDaysBefore ?? state.settings.reminders?.daysBefore ?? 2) });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+/**
+ * §4: dòng thời gian từ hôm nay tới kỳ lương sau.
+ * → { from, to, nextPay: { date, name, amount } | null, basis: 'wallets'|'period'|'none', startBalance, dailySpend,
+ *     items: [{ date, due, kind: 'out'|'in', id, name, amount, categoryId, late, counted, balance, short, remind, daysLeft }],
+ *     firstShort, lowest, reserve: { date, amount, count, fund, items } | null, period }
+ */
+export function payTimeline({ now = new Date() } = {}) {
+  const today = todayStr(now);
+  const period = currentPeriod(now);
+  const mp = mainPayday({ now });
+  const payDates = mp ? incomeDues(mp.income, today, addDays(today, 70)).filter((d) => !isPaidDue(mp.income, 'in', d) || d > today) : [];
+  const nextAfter = payDates.find((d) => d > today) || null;
+  const to = nextAfter || period.to;
+  const plan = budgetPlan(period.ym, { now });
+  const g = guideOf(plan, today);
+  const dailySpend = plan.status === 'no-income' ? 0 : plan.dailyNormExact;
+  // mốc chi: quá hạn trong kỳ (từ ngày bắt đầu) + từ hôm nay tới `to`
+  const lateFrom = [period.from, plan.start].sort().pop();
+  const items = [];
+  if (lateFrom < today) for (const x of outDues(lateFrom, addDays(today, -1))) items.push({ ...x, late: true });
+  for (const x of outDues(today, to)) items.push({ ...x, late: false });
+  // mốc thu
+  const basis = hasWalletBalances() ? 'wallets' : plan.status === 'ok' || plan.status === 'manual' ? 'period' : 'none';
+  for (const x of state.profile.incomes || []) {
+    if (x.active === false || x.cashflow === false || incomeKindOf(x.incomeKind).noForecast) continue;
+    for (const due of incomeDues(x, today, to)) {
+      if (isPaidDue(x, 'in', due)) continue;
+      const it = incomeItemAmount(x, due, now);
+      const counted = !it.unsure && (basis === 'wallets' || (basis === 'period' && !it.base));
+      items.push({ date: due, due, kind: 'in', id: x.id, name: x.name, amount: Math.round(it.amount), categoryId: x.categoryId || 'luong', late: false,
+        counted, unsure: it.unsure, base: it.base, main: !!mp && x.id === mp.income.id });
+    }
+  }
+  const order = (a) => (a.late ? 0 : 1);
+  items.sort((a, b) => order(a) - order(b) || a.date.localeCompare(b.date) || (a.kind === 'in' ? -1 : 1));
+  // số dư đầu
+  let start = null;
+  if (basis === 'wallets') start = Math.round(spendableTotal());
+  else if (basis === 'period') {
+    const flexLeft = Math.max(0, (g.level === 'none' ? plan.flexPeriod : g.remainingStart - g.spentToday));
+    const outsIn = items.filter((i) => i.kind === 'out').reduce((s, i) => s + i.amount, 0);
+    const beyond = to > period.to ? dayDiff(period.to, to) : 0; // cửa sổ vắt sang kỳ sau (lịch dương): thêm phần linh hoạt của những ngày đó
+    start = Math.round(flexLeft + outsIn + dailySpend * beyond);
+  }
+  const buffer = Math.max(0, Number(state.settings.forecastBuffer) || 0);
+  let firstShort = null, lowest = null;
+  let flowSum = 0;
+  for (const it of items) {
+    it.daysLeft = dayDiff(today, it.date);
+    it.remind = it.kind === 'out' && !it.late && it.daysLeft >= 0 && it.daysLeft <= (it.remindDays ?? 2);
+    if (it.kind === 'out') { it.counted = true; flowSum -= it.amount; } else if (it.counted) flowSum += it.amount;
+    if (start == null) { it.balance = null; it.short = false; continue; }
+    it.balance = Math.round(start + flowSum - dailySpend * Math.max(0, it.daysLeft));
+    it.short = it.balance < buffer;
+    if (it.short && !firstShort) firstShort = it;
+    if (!lowest || it.balance < lowest.balance) lowest = it;
+  }
+  // gợi ý để riêng khi nhận lương: Σ hạn chi định kỳ trong kỳ bắt đầu từ ngày lương gần nhất (≥ hôm nay)
+  let reserve = null;
+  const payDate = payDates.find((d) => d >= today) || null;
+  if (mp && payDate) {
+    const pp = budgetPeriod(payDate.slice(0, 7), { payday: mp.day });
+    const pFrom = pp.from > payDate ? payDate : pp.from;
+    const list = outDues(pFrom, pp.to).filter((x) => !x.saving);
+    const amount = list.reduce((s, x) => s + x.amount, 0);
+    let fund = 0;
+    for (const r of state.recurrings) {
+      if (!isFixedOutRec(r) || SCH.isMonthly(r) || SCH.normalize(r).freq === 'once') continue;
+      if (dueDates(r, pFrom, pp.to).length) continue;
+      fund += SCH.perMonth(r, { today: pFrom }) || 0;
+    }
+    if (amount > 0 || fund > 0) reserve = { date: payDate, name: mp.income.name, amount: Math.round(amount), count: list.length, fund: Math.round(fund), items: list, periodTo: pp.to };
+  }
+  const nextPay = mp && nextAfter ? { date: nextAfter, name: mp.income.name, amount: Math.round(incomeItemAmount(mp.income, nextAfter, now).amount) } : null;
+  return { from: today, to, nextPay, basis, startBalance: start, dailySpend: Math.round(dailySpend), items, firstShort, lowest, reserve, period };
+}
+
+// ================================================================ Giai đoạn học thói quen (PAYCYCLE_YCPT §5)
+/** Ngày theo dõi chính thức (settings.trackFrom) hoặc null. */
+export function trackFrom() { const t = state.settings.trackFrom; return DATE_RE.test(t || '') ? t : null; }
+/** Mốc dưới của dữ liệu thói quen: trackFrom (khi không tính dữ liệu chạy thử) hoặc null = mọi dữ liệu. */
+export function habitSince() { const t = trackFrom(); return t && !state.settings.includeTrial ? t : null; }
+/** Giao dịch chạy thử (trước ngày theo dõi chính thức). */
+export function trialTransactions() { const t = trackFrom(); return t ? state.transactions.filter((x) => x.date < t) : []; }
+/** Xoá dữ liệu chạy thử (sau khi người dùng đã xác nhận 2 bước, có xuất file). → số khoản đã xoá */
+export function deleteTrialData() {
+  const ids = trialTransactions().map((t) => t.id);
+  if (!ids.length) return 0;
+  deleteTransactions(ids);
+  return ids.length;
+}
+/**
+ * §5 → { start, day, total, fullPeriods, ready, learning, readyAt, trialCount }.
+ * start = trackFrom (không tính chạy thử) hoặc ngày có giao dịch đầu tiên; ready khi đã qua 2 kỳ trọn sau start; total = ngày tới hết kỳ trọn thứ 2.
+ */
+export function habitStatus(now = new Date()) {
+  const today = todayStr(now);
+  const since = habitSince();
+  let first = null;
+  for (const t of state.transactions) if (!NON_FLOW.includes(t.type) && (!since || t.date >= since) && (!first || t.date < first)) first = t.date;
+  const start = since || first;
+  const trialCount = trialTransactions().length;
+  if (!start) return { start: null, day: 0, total: 60, fullPeriods: 0, ready: false, learning: false, readyAt: null, trialCount };
+  let key = periodKeyOf(start);
+  if (budgetPeriod(key).from < start) key = ymAdd(key, 1);
+  const p1 = budgetPeriod(key), p2 = budgetPeriod(ymAdd(key, 1));
+  const fullPeriods = (p1.to < today ? 1 : 0) + (p2.to < today ? 1 : 0);
+  const total = dayDiff(start, p2.to) + 1;
+  const day = start > today ? 0 : dayDiff(start, today) + 1;
+  const ready = fullPeriods >= 2;
+  return { start, day: Math.min(day, total), total, fullPeriods, ready, learning: !ready && start <= today, readyAt: addDays(p2.to, 1), trialCount };
+}
+/** §5: đề xuất hạn mức theo thói quen (trung bình thực tế, co cho vừa F) so với hạn mức đang dùng. → { ym, ready, rows: [{ categoryId, name, icon, current, proposed }], total } */
+export function habitProposal(ym, { now = new Date() } = {}) {
+  ym = ym || periodKeyOf(todayStr(now));
+  const hs = habitStatus(now);
+  const plan = budgetPlan(ym, { now });
+  if (!hs.ready) return { ym, ready: false, rows: [], total: 0 };
+  const bl = categoryBaselineA({ store, now: toDate(plan.from), months: 3, since: habitSince() });
+  if (!bl.enough) return { ym, ready: true, rows: [], total: 0 };
+  const manual = state.budgets.filter((b) => b.scope === 'category' && !b.auto && Number(b.amount) > 0);
+  const manualIds = new Set(manual.flatMap((b) => (Array.isArray(b.categoryIds) && b.categoryIds.length ? b.categoryIds : [b.refId])));
+  const room = Math.max(0, plan.flexMonth - manual.reduce((s, b) => s + Number(b.amount), 0));
+  const list = Object.entries(bl.byCategory).filter(([id, v]) => v > 0 && id !== 'tiet-kiem' && !manualIds.has(id) && category(id));
+  const sum = list.reduce((s, [, v]) => s + v, 0);
+  const k = sum > room && sum > 0 ? room / sum : 1;
+  const cur = categoryPlan(ym, { now, plan });
+  const rows = list.sort((a, b) => b[1] - a[1]).map(([id, v]) => {
+    const c = category(id);
+    const row = cur.find((r) => r.categoryIds.includes(id) && r.categoryId !== 'khac');
+    return { categoryId: id, name: c.name, icon: c.icon, current: row ? row.budget : 0, proposed: Math.max(0, Math.round((v * k) / 50000) * 50000) };
+  }).filter((r) => r.proposed > 0);
+  return { ym, ready: true, rows, total: rows.reduce((s, r) => s + r.proposed, 0) };
+}
+/** Áp dụng đề xuất: thay các hạn mức tự gợi ý (auto) bằng hạn mức theo thói quen; hạn mức người dùng tự đặt giữ nguyên. → budgets đã lưu */
+export function applyHabitProposal(ym, { now = new Date() } = {}) {
+  const pr = habitProposal(ym, { now });
+  if (!pr.rows.length) return [];
+  state.budgets = state.budgets.filter((b) => !(b.scope === 'category' && b.auto));
+  const saved = pr.rows.map((r) => saveBudget({ scope: 'category', refId: r.categoryId, amount: r.proposed, period: 'month', rollover: false, auto: true, basis: 'habit' }));
+  state.meta.habitProposalSeen = true;
+  persist();
+  return saved;
+}
+
 /** §3.5: chuyển hạn mức giữa 2 khoản trong tháng ym (lưu budgetMoves[ym]). */
 export function moveBudget(ym, fromCat, toCat, amount) {
   const a = Math.round(Number(amount) || 0);
@@ -2665,11 +2927,12 @@ export function acceptCategoryPlan(ym, { now = new Date() } = {}) {
  * @deprecated Lớp tương thích cho capture.js, reports (HOME_DASHBOARD_YCPT §5.1). Dùng budgetPlan/dailyGuide/homeSummary.
  * limit = flexPeriod, perDay = mức hôm nay (dailyGuide.cap), unpaid = cố định chưa trả, room = còn lại đầu ngày; source 'flex'.
  */
-export function spendPlan(ym = todayStr().slice(0, 7), now = new Date()) {
+export function spendPlan(ym, now = new Date()) {
   const today = todayStr(now);
+  ym = ym || periodKeyOf(today);
   const plan = budgetPlan(ym, { now });
   const { incomeBase: ib, incomeLogged, extraLogged, monthTx } = baseForMonth(ym, now);
-  const from = ym + '-01', to = monthEndOf(ym);
+  const from = plan.from, to = plan.to;
   const sFrom = plan.start <= to ? plan.start : from;
   const shares = flexShares(sFrom, to);
   const byCat = {};
@@ -2677,7 +2940,7 @@ export function spendPlan(ym = todayStr().slice(0, 7), now = new Date()) {
   for (const x of shares) { spent += x.amount; byCat[x.categoryId] = (byCat[x.categoryId] || 0) + x.amount; }
   spent = Math.round(spent);
   const unpaid = plan.fixed.items.reduce((s, i) => s + (i.unpaid || 0), 0);
-  const inMonth = today.slice(0, 7) === ym;
+  const inMonth = today >= from && today <= to;
   const g = inMonth ? guideOf(plan, today) : null;
   const source = plan.status === 'no-income' ? (plan.boost > 0 ? 'boost' : 'none') : plan.status === 'manual' ? 'budget' : 'flex';
   const room = g && g.level !== 'none' ? g.remainingStart : plan.flexPeriod - (today < from ? 0 : spent);
@@ -2705,7 +2968,7 @@ export function checkLimit(tx) {
     const flexAmt = saved || tx.recurringId || tx.fixed === true || !isConsume(tx) ? 0 : amt;
     const g = dailyGuide(day);
     if (g.level !== 'none') flexLeftToday = Math.round(g.leftToday - flexAmt);
-    const row = categoryPlan(ym, { now: day }).find((r) => r.categoryIds.includes(tx.categoryId)) || null;
+    const row = categoryPlan(periodKeyOf(todayStr(day)), { now: day }).find((r) => r.categoryIds.includes(tx.categoryId)) || null;
     if (row && row.categoryId !== 'khac') { catLeft = Math.round(row.left - flexAmt); catName = row.name; }
   } catch (e) { console.warn(e); }
   return { ...res, flexLeftToday, catLeft, catName };
@@ -2848,5 +3111,8 @@ export const store = {
   incomeBase, isBaseIncome, expectedAmount, incomeEstimate, incomeSummary, monthIncome, isExtraIncomeTx,
   windfalls, suggestAllocation, allocateWindfall, deferWindfall, estimateCheck, reviewEstimate, shiftIncomeDue, overdueIncomes,
   savingsInterest, maturityOf, syncAssetIncome, logMaturity,
+  // kỳ lương, lịch chi trả, giai đoạn học thói quen (PAYCYCLE_YCPT)
+  mainPayday, payCycleDay, payCycleSuggest, setPayCycle, budgetPeriod, periodKeyOf, currentPeriod, payTimeline,
+  trackFrom, habitSince, trialTransactions, deleteTrialData, habitStatus, habitProposal, applyHabitProposal,
 };
 export default store;

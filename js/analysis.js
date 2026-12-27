@@ -185,7 +185,7 @@ function buildData(src) {
     D.budgets = arr(call(src, 'budgets'));
     D.profile = call(src, 'profile') || {};
     D.snapshots = call(src, 'snapshots') || (src.state && src.state.snapshots) || {};
-    for (const k of ['balance', 'goalSaved', 'netWorth', 'monthlyIncome', 'incomeBase', 'budgetStatus', 'noteKey', 'memberAge']) if (isFn(src[k])) D.api[k] = src[k].bind(src);
+    for (const k of ['balance', 'goalSaved', 'netWorth', 'monthlyIncome', 'incomeBase', 'budgetStatus', 'noteKey', 'memberAge', 'habitStatus']) if (isFn(src[k])) D.api[k] = src[k].bind(src);
     D.eff = isFn(src.effectiveAmount) ? (t) => { const v = Number(src.effectiveAmount(t)); return Number.isFinite(v) ? v : effectiveAmount(t); } : effectiveAmount;
   } else {
     for (const k of ['transactions', 'categories', 'members', 'accounts', 'recurrings', 'debts', 'assets', 'goals', 'budgets']) D[k] = arr(src[k]);
@@ -1118,7 +1118,10 @@ export function insights({ store, now = new Date(), period = 'month' } = {}) {
   }
 
   // I-11 Nơi chi & thói quen nhỏ
-  const habit = smallHabits(exp, H, { eff: D.eff })[0];
+  // PAYCYCLE_YCPT §5: nhận xét dạng "thói quen" chỉ khi đã đủ 2 kỳ dữ liệu (store có habitStatus); nguồn dữ liệu thuần → giữ như cũ
+  let habitReady = true;
+  try { if (D.api.habitStatus) habitReady = !!D.api.habitStatus(now).ready; } catch { habitReady = true; }
+  const habit = habitReady ? smallHabits(exp, H, { eff: D.eff })[0] : null;
   if (habit && habit.total >= 150000 * months) {
     const cut = Math.max(1, Math.round(habit.count / 3));
     const perMonth = round10k((habit.total / habit.count) * cut / months);
@@ -1556,14 +1559,15 @@ export const _internal = { normNote, smallHabits, ESSENTIAL, pct, balanceOf: (sr
 /**
  * Trung bình chi linh hoạt theo hạng mục của `months` tháng trọn trước tháng của `now` (dùng cho categoryPlan nguồn 'history').
  * Giống isFlexibleTx nhưng KHÔNG loại hạng mục cố định khi giao dịch không định kỳ (ví dụ sửa nhà).
- * Cần ≥ 30 ngày dữ liệu trước tháng này. → { enough, days, months, byCategory: { [categoryId]: đ/tháng } }
+ * Cần ≥ 30 ngày dữ liệu trước tháng này. since: bỏ giao dịch trước ngày này (dữ liệu chạy thử). → { enough, days, months, byCategory: { [categoryId]: đ/tháng } }
  */
-export function categoryBaseline({ store, now = new Date(), months = 3 } = {}) {
+export function categoryBaseline({ store, now = new Date(), months = 3, since = null } = {}) {
   const D = toData(store);
   const mStart = ymd(new Date(now.getFullYear(), now.getMonth(), 1));
   const lastDay = ymd(new Date(now.getFullYear(), now.getMonth(), 0));
   const wStart = ymd(new Date(now.getFullYear(), now.getMonth() - months, 1));
-  const all = flows(D);
+  // PAYCYCLE_YCPT §5: since = ngày theo dõi chính thức → bỏ dữ liệu chạy thử
+  const all = since ? flows(D).filter((t) => t.date >= since) : flows(D);
   let first = null;
   for (const t of all) if (!first || t.date < first) first = t.date;
   if (!first || first >= mStart) return { enough: false, days: 0, months: 0, byCategory: {} };

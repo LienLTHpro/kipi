@@ -20,6 +20,8 @@ export const DEFAULT_CATEGORIES = [
   { id: 'tiet-kiem', name: 'Tiết kiệm, đầu tư', icon: '🐷', kind: 'chi', keywords: ['tiết kiệm', 'gửi tiết kiệm', 'đầu tư', 'chứng chỉ quỹ', 'vàng', 'cổ phiếu', 'tích lũy', 'quỹ hưu', 'gửi tk', 'mua vàng'] },
   { id: 'tho-cung', name: 'Thờ cúng, lễ, giỗ', icon: '🕯️', kind: 'chi', keywords: ['giỗ', 'đồ lễ', 'rằm', 'mùng một', 'mồng một', 'thắp hương', 'hương hoa', 'vàng mã', 'cúng', 'lễ chùa', 'ông công ông táo'] },
   { id: 'phung-duong', name: 'Phụng dưỡng bố mẹ', icon: '👵', kind: 'chi', keywords: ['phụng dưỡng', 'biếu bố', 'biếu mẹ', 'biếu bố mẹ', 'gửi về cho mẹ', 'gửi về cho bố', 'gửi bố mẹ', 'tiền cho bố mẹ', 'biếu ông bà'] },
+  // PAYCYCLE_YCPT §2: tiền chuyển/để riêng hằng tháng cho người khác tiêu (con học xa, bố mẹ, người giữ quỹ nhà) — khoản cố định
+  { id: 'sinh-hoat-phi', name: 'Sinh hoạt phí', icon: '🏡', kind: 'chi', keywords: ['sinh hoạt phí', 'tiền sinh hoạt', 'tiền chợ tháng', 'gửi tiền sinh hoạt', 'chu cấp', 'tiền ăn tháng', 'gửi tiền cho con', 'tiền tiêu vặt của con', 'phí sinh hoạt'] },
   { id: 'lam-dep', name: 'Làm đẹp, cá nhân', icon: '💇', kind: 'chi', keywords: ['cắt tóc', 'gội đầu', 'làm tóc', 'spa', 'nail', 'làm móng', 'mỹ phẩm'] },
   { id: 'tra-no', name: 'Trả nợ, trả góp', icon: '💳', kind: 'chi', keywords: ['trả nợ', 'trả góp', 'thẻ tín dụng', 'khoản vay', 'lãi vay', 'trả tiền vay', 'trả góp xe', 'góp'] },
   { id: 'khac-chi', name: 'Chi khác', icon: '📦', kind: 'chi', keywords: [] },
@@ -44,7 +46,7 @@ export const PRESET_FORMULAS = [
     id: 'preset-6-hu', name: '6 chiếc hũ', author: 'T. Harv Eker', builtin: true, goalType: 'tu-do',
     description: 'Chia thu nhập vào 6 hũ: thiết yếu, tự do tài chính, giáo dục, tiết kiệm dài hạn, hưởng thụ, cho đi.',
     buckets: [
-      { id: 'nec', name: 'Thiết yếu', icon: '🏠', color: 'b1', mode: 'percent', value: 55, categoryIds: ['an-uong', 'di-cho', 'nha-cua', 'hoa-don', 'tho-cung', 'phung-duong', 'di-lai', 'con-cai', 'bao-hiem', 'suc-khoe', 'tra-no', 'khac-chi'] },
+      { id: 'nec', name: 'Thiết yếu', icon: '🏠', color: 'b1', mode: 'percent', value: 55, categoryIds: ['an-uong', 'di-cho', 'nha-cua', 'hoa-don', 'tho-cung', 'phung-duong', 'sinh-hoat-phi', 'di-lai', 'con-cai', 'bao-hiem', 'suc-khoe', 'tra-no', 'khac-chi'] },
       { id: 'ffa', name: 'Tự do tài chính', icon: '🌱', color: 'b2', mode: 'percent', value: 10, categoryIds: ['tiet-kiem'] },
       { id: 'edu', name: 'Giáo dục', icon: '📚', color: 'b3', mode: 'percent', value: 10, categoryIds: ['hoc-tap'] },
       { id: 'ltss', name: 'Tiết kiệm dài hạn', icon: '🐷', color: 'b4', mode: 'percent', value: 10, categoryIds: [] },
@@ -56,7 +58,7 @@ export const PRESET_FORMULAS = [
     id: 'preset-50-30-20', name: '50/30/20', author: 'Elizabeth Warren', builtin: true, goalType: 'tu-do',
     description: '50% nhu cầu thiết yếu, 30% mong muốn, 20% tiết kiệm và trả nợ. Đơn giản, dễ bắt đầu.',
     buckets: [
-      { id: 'needs', name: 'Nhu cầu', icon: '🏠', color: 'b1', mode: 'percent', value: 50, categoryIds: ['an-uong', 'di-cho', 'nha-cua', 'hoa-don', 'tho-cung', 'phung-duong', 'di-lai', 'con-cai', 'bao-hiem', 'suc-khoe', 'khac-chi'] },
+      { id: 'needs', name: 'Nhu cầu', icon: '🏠', color: 'b1', mode: 'percent', value: 50, categoryIds: ['an-uong', 'di-cho', 'nha-cua', 'hoa-don', 'tho-cung', 'phung-duong', 'sinh-hoat-phi', 'di-lai', 'con-cai', 'bao-hiem', 'suc-khoe', 'khac-chi'] },
       { id: 'wants', name: 'Mong muốn', icon: '🎈', color: 'b5', mode: 'percent', value: 30, categoryIds: ['giai-tri', 'mua-sam', 'lam-dep', 'hoc-tap', 'hieu-hi', 'tu-thien'] },
       { id: 'save', name: 'Tiết kiệm & trả nợ', icon: '🐷', color: 'b2', mode: 'percent', value: 20, categoryIds: ['tiet-kiem', 'tra-no'] },
     ],
@@ -65,7 +67,7 @@ export const PRESET_FORMULAS = [
     id: 'preset-70-20-10', name: '70/20/10', author: 'Phổ biến', builtin: true, goalType: 'tu-do',
     description: '70% chi tiêu sinh hoạt, 20% tiết kiệm và đầu tư, 10% trả nợ hoặc cho đi.',
     buckets: [
-      { id: 'live', name: 'Sinh hoạt', icon: '🏠', color: 'b1', mode: 'percent', value: 70, categoryIds: ['an-uong', 'di-cho', 'nha-cua', 'hoa-don', 'tho-cung', 'phung-duong', 'lam-dep', 'di-lai', 'con-cai', 'bao-hiem', 'suc-khoe', 'hoc-tap', 'mua-sam', 'giai-tri', 'khac-chi'] },
+      { id: 'live', name: 'Sinh hoạt', icon: '🏠', color: 'b1', mode: 'percent', value: 70, categoryIds: ['an-uong', 'di-cho', 'nha-cua', 'hoa-don', 'tho-cung', 'phung-duong', 'sinh-hoat-phi', 'lam-dep', 'di-lai', 'con-cai', 'bao-hiem', 'suc-khoe', 'hoc-tap', 'mua-sam', 'giai-tri', 'khac-chi'] },
       { id: 'grow', name: 'Tiết kiệm & đầu tư', icon: '🌱', color: 'b2', mode: 'percent', value: 20, categoryIds: ['tiet-kiem'] },
       { id: 'give', name: 'Trả nợ & cho đi', icon: '🤲', color: 'b6', mode: 'percent', value: 10, categoryIds: ['tra-no', 'tu-thien', 'hieu-hi'] },
     ],
@@ -74,7 +76,7 @@ export const PRESET_FORMULAS = [
     id: 'preset-kakeibo', name: 'Kakeibo (Nhật Bản)', author: 'Hani Motoko', builtin: true, goalType: 'tu-do',
     description: 'Phương pháp ghi chép của Nhật: 4 nhóm thiết yếu, tùy chọn, văn hóa, phát sinh — cuối tháng tự hỏi mình đã tiêu đúng chưa.',
     buckets: [
-      { id: 'survival', name: 'Thiết yếu', icon: '🍚', color: 'b1', mode: 'percent', value: 50, categoryIds: ['an-uong', 'di-cho', 'nha-cua', 'hoa-don', 'tho-cung', 'phung-duong', 'di-lai', 'con-cai', 'bao-hiem', 'suc-khoe', 'tra-no'] },
+      { id: 'survival', name: 'Thiết yếu', icon: '🍚', color: 'b1', mode: 'percent', value: 50, categoryIds: ['an-uong', 'di-cho', 'nha-cua', 'hoa-don', 'tho-cung', 'phung-duong', 'sinh-hoat-phi', 'di-lai', 'con-cai', 'bao-hiem', 'suc-khoe', 'tra-no'] },
       { id: 'optional', name: 'Tùy chọn', icon: '🛍️', color: 'b5', mode: 'percent', value: 20, categoryIds: ['mua-sam', 'giai-tri', 'lam-dep'] },
       { id: 'culture', name: 'Văn hóa', icon: '📚', color: 'b3', mode: 'percent', value: 10, categoryIds: ['hoc-tap'] },
       { id: 'extra', name: 'Phát sinh', icon: '⚡', color: 'b6', mode: 'percent', value: 5, categoryIds: ['hieu-hi', 'tu-thien', 'khac-chi'] },
@@ -143,6 +145,7 @@ export const CATEGORY_DEFAULTS = {
   'tra-no': { necessity: 'thiet-yeu', fixed: true, forWho: null },
   'tho-cung': { necessity: 'thiet-yeu', fixed: false, forWho: 'ca-nha' },
   'phung-duong': { necessity: 'thiet-yeu', fixed: false, forWho: null },
+  'sinh-hoat-phi': { necessity: 'thiet-yeu', fixed: true, forWho: null },
   'lam-dep': { necessity: 'mong-muon', fixed: false, forWho: 'me' },
   'khac-chi': { necessity: null, fixed: false, forWho: null },
 };
@@ -156,7 +159,7 @@ export const NECESSITY_KEYWORDS = {
 
 export const FIXED_CATS = ['nha-cua', 'hoa-don', 'bao-hiem', 'tra-no'];
 export const ASK_WHO_CATS = ['mua-sam', 'suc-khoe', 'hoc-tap', 'giai-tri', 'con-cai'];
-export const LIKELY_RECURRING_CATS = ['hoa-don', 'bao-hiem', 'nha-cua', 'tra-no'];
+export const LIKELY_RECURRING_CATS = ['hoa-don', 'bao-hiem', 'nha-cua', 'tra-no', 'sinh-hoat-phi'];
 /** Hạng mục "mơ hồ" — hỏi mức cần thiết khi chưa có luật học. */
 export const VAGUE_NECESSITY_CATS = ['an-uong', 'mua-sam', 'khac-chi'];
 
@@ -170,6 +173,9 @@ export const SUBSCRIPTION_HINTS = ['netflix', 'spotify', 'youtube premium', 'goo
 /** Chip ở bước khởi tạo 6. multi: nhóm có thể có nhiều hợp đồng/khoản riêng (INCOME_SCHEDULE_SPEC §3.3). */
 export const COMMON_FIXED = [
   { id: 'tien-nha', name: 'Tiền nhà', icon: '🏠', categoryId: 'nha-cua', kind: 'bill', defaultDay: 5 },
+  // PAYCYCLE_YCPT §2: nhiều khoản (gia đình, con học xa, bố mẹ); recipients = chip người nhận gợi ý; askLiving = hỏi 1 câu phân biệt ở khởi tạo
+  { id: 'sinh-hoat-phi', name: 'Sinh hoạt phí', icon: '🏡', categoryId: 'sinh-hoat-phi', kind: 'bill', defaultDay: 6, multi: true, askLiving: true,
+    recipients: ['Cho gia đình', 'Cho con học xa', 'Gửi bố mẹ'] },
   { id: 'dien', name: 'Điện', icon: '💡', categoryId: 'hoa-don', kind: 'bill', defaultDay: 15, amountVaries: true },
   { id: 'nuoc', name: 'Nước', icon: '🚰', categoryId: 'hoa-don', kind: 'bill', defaultDay: 15, amountVaries: true },
   { id: 'internet', name: 'Internet', icon: '🌐', categoryId: 'hoa-don', kind: 'bill', defaultDay: 10 },
