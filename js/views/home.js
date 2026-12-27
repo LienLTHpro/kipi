@@ -401,6 +401,8 @@ export function render(root, ctx) {
     if (tip && has(store, 'isSnoozed') && store.isSnoozed(tipKey(tip.key), now)) tip = null;
     // hero đã nói chuyện chưa có thu nhập / thu nền thiếu: không lặp lại ở thẻ gợi ý
     if (tip && /^home-tip:(no-income|short)/.test(tipKey(tip.key))) tip = null;
+    // FLEX_ENVELOPES_YCPT §7: đã có dòng cảnh báo theo khoản thì không lặp gợi ý vượt/sắp hết khoản
+    if (tip && h?.envAlert && /:cat-(over|hot):/.test(tipKey(tip.key))) tip = null;
     if (!tip && !noTx) tip = pickTip(now);
     const streak = h?.streak?.shown && h.streak.days >= 3 ? h.streak.days : 0;
     const recent = allTx.slice(0, 3);
@@ -617,40 +619,47 @@ export function render(root, ctx) {
     return `<section class="home-cats-wrap" aria-label="Ngân sách theo khoản">
       <div class="home-sec"><h2 class="section-title">Ngân sách theo khoản</h2>
         <a class="home-link" href="#/budgets">Chia tiền (${total}) ${ui.icon('chevron', 14)}</a></div>
-      ${fromStart ? `<p class="home-cats__note">${p.payday ? 'Kỳ này' : `Tháng ${Number(p.ym.slice(5))}`} tính cho ${n} ngày từ ${dm(p.start)} (ngày bắt đầu dùng Kipi)</p>` : ''}
+      ${catsNote(h, rows, fromStart, n)}
       <div class="card card--flush home-cats"><ul class="list">${rows.map((c) => catRowHTML(c, n, p)).join('')}</ul></div>
     </section>`;
   }
-  /** Một khoản theo nhịp: Ngày "hôm nay còn 180k · tuần còn 950k" · Tuần "tuần này còn 600k" · Tháng "tháng này còn 1,2tr". */
+  function catsNote(h, rows, fromStart, n) {
+    const p = h.plan;
+    const parts = [];
+    if (rows.some((r) => r.source && r.source !== 'user')) {
+      let pn = 'Cân bằng';
+      try { const id = h.envelopes?.preset; pn = id === 'habit' ? 'thói quen của bạn' : (store.flexPresets?.() || []).find((x) => x.id === id)?.short || pn; } catch { /* bỏ qua */ }
+      parts.push(`Số gợi ý theo mẫu ${pn}`);
+    }
+    if (fromStart) parts.push(`${p.payday ? 'kỳ này' : `tháng ${Number(p.ym.slice(5))}`} tính ${n} ngày từ ${dm(p.start)}`);
+    return parts.length ? `<p class="home-cats__note">${escapeHTML(parts.join(' · '))}</p>` : '';
+  }
+  /** Một khoản theo nhịp: Ngày "còn 180k · Hôm nay … · tuần này còn 950k" · Tuần "còn 600k · Tuần này …" · Tháng "còn 1,2tr · Tháng này …". */
   function catRowHTML(c, n, p) {
     const cad = c.cadence || 'month';
     const unitM = p?.payday ? 'kỳ này' : 'tháng này';
-    let spent = c.spent, budget = c.periodBudget ?? c.budget, left = budget - spent, right, sub, aria;
+    let spent = c.spent, budget = c.periodBudget ?? c.budget, left = budget - spent, unit, extra = '';
     const lft = (v) => (v < 0 ? `vượt ${moneyShort(r1k(-v) || 1000)}` : v < 1000 ? 'vừa hết' : `còn ${moneyShort(r1k(v))}`);
     if (cad === 'day' && c.today) {
-      spent = c.today.spent; budget = c.today.cap; left = c.today.left;
-      right = `hôm nay ${lft(left)}`;
-      const wk = c.week && c.week.daysLeft > 1 ? `tuần này ${lft(c.week.left)}` : `${unitM} ${lft(c.month?.left ?? c.left)}`;
-      sub = `${moneyShort(spent)} / ${moneyShort(budget)} hôm nay · ${wk}`;
+      spent = c.today.spent; budget = c.today.cap; left = c.today.left; unit = 'hôm nay';
+      extra = c.week && c.week.daysLeft > 1 ? ` · tuần này ${lft(c.week.left)}` : ` · ${unitM} ${lft(c.month?.left ?? c.left)}`;
     } else if ((cad === 'week' || cad === 'day') && c.week) {
-      spent = c.week.spent; budget = c.week.budget; left = c.week.left;
-      right = `tuần này ${lft(left)}`;
-      sub = `${moneyShort(spent)} / ${moneyShort(budget)} tuần này`;
+      spent = c.week.spent; budget = c.week.budget; left = c.week.left; unit = 'tuần này';
     } else {
-      right = `${unitM} ${lft(left)}`;
-      sub = `${moneyShort(spent)} / ${moneyShort(budget)}${left > 0 && n > 0 ? ` · ~${moneyShort(r1k(left / n))}/ngày` : ''}`;
+      unit = unitM;
+      extra = left > 0 && n > 1 ? ` · ~${moneyShort(r1k(left / n))}/ngày` : '';
     }
+    const right = lft(left);
+    const sub = `<b>${unit[0].toUpperCase() + unit.slice(1)}</b> ${moneyShort(spent)} / ${moneyShort(budget)}${extra}`;
     const ratio = budget > 0 ? spent / budget : spent > 0 ? 2 : 0;
     const cls = left < 0 ? 'is-over' : ratio >= 0.85 ? 'is-warn' : '';
-    const sug = c.source && c.source !== 'user' ? '<span class="home-cat__tag">gợi ý</span>' : '';
     const cat = store.category?.(c.categoryId);
     const icon = c.icon || cat?.icon || '•';
     const nm = c.name || cat?.name || c.categoryId;
-    aria = `${nm}: ${right}`;
-    return `<li><a class="home-cat ${cls}" href="#/budgets?cat=${encodeURIComponent(c.categoryId)}" aria-label="${escapeHTML(aria)}">
+    return `<li><a class="home-cat ${cls}" href="#/budgets?cat=${encodeURIComponent(c.categoryId)}" aria-label="${escapeHTML(`${nm}: ${unit} ${right}`)}">
       <span class="row__icon home-cat__ic" aria-hidden="true">${escapeHTML(icon)}</span>
       <span class="home-cat__main">
-        <span class="home-cat__top"><span class="home-cat__name">${escapeHTML(nm)}${sug}</span><span class="home-cat__left money">${right}</span></span>
+        <span class="home-cat__top"><span class="home-cat__name">${escapeHTML(nm)}</span><span class="home-cat__left money">${right}</span></span>
         <span class="home-cat__bar" aria-hidden="true"><span style="width:${Math.min(100, ratio * 100)}%"></span></span>
         <span class="home-cat__sub money">${sub}</span>
       </span></a></li>`;
@@ -737,14 +746,16 @@ export function render(root, ctx) {
     </li>`;
     const fxItems = (p.fixed.items || []);
     const fxNames = fxItems.slice(0, 3).map((x) => x.name).join(', ') + (fxItems.length > 3 ? '…' : '');
-    const svName = p.saving.source === 'goals' ? (p.saving.items.map((x) => x.name).join(', ') || 'mục tiêu') : p.saving.source === 'formula' ? 'phần để dành của công thức chia hũ' : 'chưa đặt mục tiêu để dành';
+    const svName = p.saving.source === 'goals' ? (p.saving.items.map((x) => x.name).join(', ') || 'mục tiêu') : p.saving.source === 'formula' ? 'phần để dành của công thức chia hũ' : p.saving.total > 0 ? 'số tiền để dành mỗi tháng bạn đặt' : 'chưa đặt mục tiêu để dành';
     const fixedList = fxItems.length ? `<details class="home-plan__fx"><summary>Xem ${fxItems.length} khoản cố định</summary><ul>
       ${fxItems.map((x) => `<li><span>${escapeHTML(x.name)}${x.due ? ` · ${dm(x.due)}` : x.monthly ? '' : ' · trích quỹ'}</span><span class="money">${moneyShort(x.amount)}</span><span class="home-plan__st ${x.paid ? 'is-paid' : ''}">${x.paid ? 'đã trả' : 'chưa trả'}</span></li>`).join('')}</ul></details>` : '';
     const noInc = h.status === 'no-income';
     // bảng phân bổ cho từng khoản
     let E = h.envelopes;
     if (!E && has(store, 'envelopes')) { try { E = store.envelopes(now); } catch { E = null; } }
-    const rows = (E?.rows || h.allCategories || h.categoriesAll || []).filter((r) => r.budget > 0 || r.spent > 0);
+    const CR = { day: 0, week: 1, month: 2 };
+    const rows = (E?.rows || h.allCategories || h.categoriesAll || []).filter((r) => r.budget > 0 || r.spent > 0)
+      .sort((a, b) => (a.categoryId === 'khac') - (b.categoryId === 'khac') || (CR[a.cadence] ?? 2) - (CR[b.cadence] ?? 2) || b.budget - a.budget);
     const presetName = (() => { try { const id = E?.preset; return id === 'habit' ? 'theo thói quen' : `mẫu ${(store.flexPresets?.() || []).find((x) => x.id === id)?.short || 'Cân bằng'}`; } catch { return 'mẫu gợi ý'; } })();
     const tbl = rows.length ? `<section class="home-calc__alloc" aria-label="Chia phần linh hoạt cho từng khoản">
       <h3 class="home-calc__h">Chia ${moneyShort(flex0)} cho từng khoản <small>${escapeHTML(presetName)}</small></h3>

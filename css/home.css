@@ -794,3 +794,6 @@ a.home-plan__go::after { content: ''; position: absolute; inset: -8px; }
   font-size: var(--fs-xs); line-height: 1.45; color: var(--ink); text-align: center; }
 .cap-envalert[hidden] { display: none; }
 .cap-envalert.is-over { background: var(--danger-50); }
+.home-cat__sub b { font-weight: var(--fw-medium); color: var(--ink-2); }
+.bd-cats .home-cat.is-over .home-cat__left, .bd-cats .home-cat.is-warn .home-cat__left { color: var(--ink); }
+.bd-cats .home-cat.is-over .home-cat__sub { color: var(--danger-ink); }

@@ -1609,9 +1609,9 @@ export function homeTip({ store, now = new Date(), summary } = {}) {
   } else {
     if (sum.status === 'short' && P.shortBy > 0) add({ key: `home-tip:short:${ym}`, icon: '⚠️', text: `Tháng này thu nền chưa đủ cho cố định + để dành (thiếu ${ms(P.shortBy)}).`, action: { label: 'Xem lại kế hoạch tháng', href: '#/budgets' } });
     if (T.monthOver > 0) add({ key: `home-tip:month-over:${ym}`, icon: '🟡', text: `Tháng này đã vượt ${ms(T.monthOver)} ngân sách linh hoạt. Từ nay tới ${dm(end)} chỉ chi thiết yếu nhé.`, action: P.saving?.total > 0 ? { label: `Giảm để dành tháng này ${ms(T.monthOver)}`, kind: 'reduce-saving', amount: T.monthOver } : undefined });
-    const overRow = cats.filter((r) => r.over && r.categoryId !== 'khac').sort((a, b) => (b.spent - b.budget) - (a.spent - a.budget))[0];
+    const overRow = cats.filter((r) => r.over && r.categoryId !== 'khac').sort((a, b) => (b.spent - (b.periodBudget ?? b.budget)) - (a.spent - (a.periodBudget ?? a.budget)))[0];
     if (overRow) {
-      const need = Math.ceil((overRow.spent - overRow.budget) / 1000) * 1000;
+      const need = Math.ceil((overRow.spent - (overRow.periodBudget ?? overRow.budget)) / 1000) * 1000; // FLEX_ENVELOPES_YCPT: bắt đầu giữa kỳ so với phần của kỳ này
       const donor = cats.filter((r) => r !== overRow && r.left >= need && !r.over).sort((a, b) => b.left - a.left)[0];
       add(donor
         ? { key: `home-tip:cat-over:${ym}:${overRow.categoryId}`, icon: overRow.icon || '🛍️', text: `${overRow.name} vượt ${ms(need)}. Lấy ${ms(need)} từ ${donor.name} (còn ${ms(donor.left)})?`, action: { label: 'Chuyển hạn mức', kind: 'move-budget', ym, from: donor.categoryId, to: overRow.categoryId, amount: need } }
