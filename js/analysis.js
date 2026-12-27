@@ -1551,3 +1551,116 @@ export function review({ store, now = new Date(), period = '3m' } = {}) {
 }
 
 export const _internal = { normNote, smallHabits, ESSENTIAL, pct, balanceOf: (src, acc, asOf) => balanceOf(toData(src), acc, asOf), isDueHandled, perMonth };
+
+// ---------------------------------------------------------------- Màn hình chính: ngân sách linh hoạt (docs/ba/HOME_DASHBOARD_YCPT.md §5.2)
+/**
+ * Trung bình chi linh hoạt theo hạng mục của `months` tháng trọn trước tháng của `now` (dùng cho categoryPlan nguồn 'history').
+ * Giống isFlexibleTx nhưng KHÔNG loại hạng mục cố định khi giao dịch không định kỳ (ví dụ sửa nhà).
+ * Cần ≥ 30 ngày dữ liệu trước tháng này. → { enough, days, months, byCategory: { [categoryId]: đ/tháng } }
+ */
+export function categoryBaseline({ store, now = new Date(), months = 3 } = {}) {
+  const D = toData(store);
+  const mStart = ymd(new Date(now.getFullYear(), now.getMonth(), 1));
+  const lastDay = ymd(new Date(now.getFullYear(), now.getMonth(), 0));
+  const wStart = ymd(new Date(now.getFullYear(), now.getMonth() - months, 1));
+  const all = flows(D);
+  let first = null;
+  for (const t of all) if (!first || t.date < first) first = t.date;
+  if (!first || first >= mStart) return { enough: false, days: 0, months: 0, byCategory: {} };
+  const from = first > wStart ? first : wStart;
+  const days = dayDiff(from, lastDay) + 1;
+  if (days < 30) return { enough: false, days, months: 0, byCategory: {} };
+  const by = {};
+  for (const t of inRange(all, from, lastDay)) {
+    if (!isConsume(t) || t.recurringId || t.fixed === true || (t.fromTxId && t.input === 'allocation') || spreadMonthsOf(t, D.recurrings) > 1) continue;
+    by[t.categoryId] = (by[t.categoryId] || 0) + D.eff(t);
+  }
+  const m = days / (365.25 / 12);
+  for (const k of Object.keys(by)) by[k] = Math.round(by[k] / m);
+  return { enough: true, days, months: Math.round(m * 10) / 10, byCategory: by };
+}
+
+const round50k = (v) => Math.round(v / 50000) * 50000;
+/**
+ * Một gợi ý tiết kiệm có số cho trang chủ (§3.3, §5.2) → { key, icon, text, action? } | null.
+ * Ưu tiên: vượt tháng → vượt khoản (gợi ý chuyển) → khoản ≥ 85% → mức hôm nay bị chặn trần (dư dự kiến) → "Nếu ≤ X thì để dành thêm Y"
+ * → chuỗi ngày trong định mức → tổng kết tuần/tháng → dọn sổ, hồ sơ, sao lưu.
+ * summary: kết quả homeSummary (không có thì gọi store.homeSummary(now, { tip: false })).
+ * action: { label, href } | { label, kind: 'move-budget', ym, from, to, amount } | { label, kind: 'save-surplus'|'reduce-saving', amount }.
+ */
+export function homeTip({ store, now = new Date(), summary } = {}) {
+  const S = store || {};
+  const sum = summary || (isFn(S.homeSummary) ? S.homeSummary(now, { tip: false }) : null);
+  if (!sum) return null;
+  const snoozed = (k) => (isFn(S.isSnoozed) ? !!S.isSnoozed(k, now) : false);
+  const today = ymd(now), ym = today.slice(0, 7);
+  const ms = (v) => moneyShort(Math.abs(v));
+  const T = sum.today || {}, P = sum.plan || {};
+  const cats = sum.allCategories || sum.categories || [];
+  const end = P.ym ? ymd(new Date(Number(P.ym.slice(0, 4)), Number(P.ym.slice(5, 7)), 0)) : today;
+  const list = [];
+  const add = (t) => { if (t && !snoozed(t.key)) list.push(t); };
+  if (sum.status === 'no-income') {
+    add({ key: 'home-tip:no-income', icon: '💡', text: 'Nhập thu nhập nền (30 giây) để biết mỗi ngày tiêu được bao nhiêu.', action: { label: 'Nhập thu nhập nền', href: '#/profile' } });
+  } else {
+    if (sum.status === 'short' && P.shortBy > 0) add({ key: `home-tip:short:${ym}`, icon: '⚠️', text: `Tháng này thu nền chưa đủ cho cố định + để dành (thiếu ${ms(P.shortBy)}).`, action: { label: 'Xem lại kế hoạch tháng', href: '#/budgets' } });
+    if (T.monthOver > 0) add({ key: `home-tip:month-over:${ym}`, icon: '🟡', text: `Tháng này đã vượt ${ms(T.monthOver)} ngân sách linh hoạt. Từ nay tới ${dm(end)} chỉ chi thiết yếu nhé.`, action: P.saving?.total > 0 ? { label: `Giảm để dành tháng này ${ms(T.monthOver)}`, kind: 'reduce-saving', amount: T.monthOver } : undefined });
+    const overRow = cats.filter((r) => r.over && r.categoryId !== 'khac').sort((a, b) => (b.spent - b.budget) - (a.spent - a.budget))[0];
+    if (overRow) {
+      const need = overRow.spent - overRow.budget;
+      const donor = cats.filter((r) => r !== overRow && r.left >= need && !r.over).sort((a, b) => b.left - a.left)[0];
+      add(donor
+        ? { key: `home-tip:cat-over:${ym}:${overRow.categoryId}`, icon: overRow.icon || '🛍️', text: `${overRow.name} vượt ${ms(need)}. Lấy ${ms(need)} từ ${donor.name} (còn ${ms(donor.left)})?`, action: { label: 'Chuyển hạn mức', kind: 'move-budget', ym, from: donor.categoryId, to: overRow.categoryId, amount: need } }
+        : { key: `home-tip:cat-over:${ym}:${overRow.categoryId}`, icon: overRow.icon || '🛍️', text: `${overRow.name} vượt ${ms(need)} hạn mức tháng. Mấy ngày tới tạm dừng khoản này nhé.` });
+    }
+    const hot = cats.filter((r) => !r.over && r.pct >= 85 && r.budget > 0 && r.categoryId !== 'khac').sort((a, b) => b.pct - a.pct)[0];
+    if (hot) add({ key: `home-tip:cat-hot:${ym}:${hot.categoryId}`, icon: hot.icon || '📦', text: `${hot.name} đã dùng ${hot.pct}% hạn mức tháng, còn ${ms(hot.left)} cho ${T.daysLeft || P.daysLeft || 0} ngày${hot.perDayLeft > 0 ? ` (~${ms(hot.perDayLeft)}/ngày)` : ''}.` });
+    if (T.capped && T.capSurplus >= 100000) add({ key: `home-tip:capped:${ym}`, icon: '🐷', text: `Cuối tháng dư ~${ms(T.capSurplus)} nếu tiêu đúng mức trần ${ms(T.cap)}/ngày: chuyển để dành nhé.`, action: { label: 'Chuyển để dành', kind: 'save-surplus', amount: T.capSurplus } });
+    if (T.projected && T.projected.extra >= 100000) add({ key: `home-tip:projected:${ym}`, icon: '💡', text: `Mỗi ngày tiêu ≤ ${ms(T.projected.x)} thì ${today === end ? 'hôm nay' : 'cuối tháng'} để dành thêm ~${ms(T.projected.extra)}.` });
+    if (sum.streak?.shown) add({ key: `home-tip:streak:${today}`, icon: '🔥', text: `${sum.streak.days} ngày liền trong định mức.` });
+  }
+  // tổng kết tuần / tháng (logic pickTip cũ ở home.js)
+  const st = isFn(S.settings) ? S.settings() || {} : {};
+  const txIn = (from, to) => (isFn(S.transactions) ? S.transactions({ from, to }) : []);
+  if (st.reports?.monthly !== false && now.getDate() <= 3) {
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1), pym = ymd(prev).slice(0, 7);
+    const prevEnd = ymd(new Date(now.getFullYear(), now.getMonth(), 0));
+    if (txIn(ymd(prev), prevEnd).length) {
+      let text = `Tổng kết ${monthLabel(pym).toLowerCase()} đã sẵn sàng.`, action = { label: 'Xem', href: '#/reports?period=month&offset=-1' };
+      if (isFn(S.budgetPlan) && isFn(S.flexSpent)) {
+        const pp = S.budgetPlan(pym, { now: toDate(prevEnd) });
+        if (pp.status === 'ok' || pp.status === 'manual') {
+          const used = S.flexSpent({ from: pp.start <= prevEnd ? pp.start : pym + '-01', to: prevEnd }), left = pp.flexPeriod - used;
+          text = `${monthLabel(pym)} tiêu linh hoạt ${ms(used)} / ${ms(pp.flexPeriod)}${left > 0 ? `, dư ${ms(left)}` : `, vượt ${ms(left)}`}.`;
+          if (left >= 100000) action = { label: 'Chuyển để dành', kind: 'save-surplus', amount: left };
+        }
+      }
+      add({ key: `home-tip:month:${pym}`, icon: '🗓️', text, action });
+    }
+  }
+  if (st.reports?.weekly !== false && now.getDay() === 1 && txIn(ymd(addDays(now, -7)), ymd(addDays(now, -1))).length >= 3) {
+    add({ key: `home-tip:week:${ymd(addDays(now, -7))}`, icon: '📊', text: 'Tổng kết tuần trước đã sẵn sàng. Một phút xem lại tuần qua mình tiêu thế nào.', action: { label: 'Xem', href: '#/reports?period=week&offset=-1' } });
+  }
+  // dọn sổ, hồ sơ, sao lưu
+  if (isFn(S.transactions)) {
+    const miss = S.transactions({ from: ym + '-01', missing: 'necessity' }).filter((t) => t.categoryId !== SAVING).length;
+    if (miss >= 5) add({ key: 'home-tip:review', icon: '🧹', text: `Dọn sổ: ${miss} khoản chưa có mức cần thiết. Gắn nhanh khoảng 1 phút để gợi ý cắt giảm chính xác hơn.`, action: { label: 'Dọn sổ', href: '#/history?review=1&missing=necessity' } });
+  }
+  if (isFn(S.profileCompletion)) {
+    const pc = S.profileCompletion();
+    if (pc && pc.pct < 80) {
+      const item = (pc.items || []).filter((i) => !i.done && !snoozed(i.key)).sort((a, b) => b.weight - a.weight)[0];
+      if (item) add({ key: item.key, icon: '🧩', text: `Hoàn thiện hồ sơ · ${pc.pct}%. ${item.why || ''}`.trim(), action: { label: 'Thêm', href: item.route } });
+    }
+  }
+  if (isFn(S.transactions)) {
+    const every = Number(st.reminders?.backupEveryDays) || 30;
+    const last = isFn(S.meta) ? S.meta()?.lastBackupAt : null;
+    const first = S.transactions().slice(-1)[0]?.date;
+    const since = last ? (now - new Date(last)) / 86400000 : first ? (now - toDate(first)) / 86400000 : 0;
+    if (since >= every) add({ key: 'home-tip:backup', icon: '💾', text: last ? `Đã ${Math.floor(since)} ngày chưa sao lưu. Dữ liệu chỉ nằm trên máy này.` : 'Sao lưu dữ liệu lần đầu để không lỡ mất.', action: { label: 'Sao lưu', href: '#/settings' } });
+  }
+  const tip = list[0] || null;
+  if (tip && tip.action === undefined) delete tip.action;
+  return tip;
+}

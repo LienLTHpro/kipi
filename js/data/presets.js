@@ -408,15 +408,43 @@ export function isBaseIncomeOf(x, { today } = {}) {
   return inBaseFlag(x) !== false;
 }
 /** Phần của nguồn nền tính vào thu nhập nền mỗi tháng: dao động → mức thấp nhất (amountMin ?? 0), cố định → perMonth. */
-export function baseAmountOf(x, { today } = {}) {
+export function baseAmountOf(x, { today, ym } = {}) {
   if (!isBaseIncomeOf(x, { today })) return 0;
+  // HOME_DASHBOARD_YCPT N6: nền CỦA THÁNG ym → nguồn bắt đầu sau cuối tháng ym chưa tính (không có ym = nền "ổn định")
+  if (ym && x.startDate && x.startDate > monthEndOfYmd(ym + '-01')) return 0;
   if (x.variable) return schPerMonth(x, { amount: Number(x.amountMin) || 0, today });
   return schPerMonth(x, { today });
 }
 /** §2.2: Σ baseAmount của các nguồn nền. */
-export function incomeBaseOf(list = [], { today } = {}) {
-  return Math.round((list || []).reduce((s, x) => s + (x ? baseAmountOf(x, { today }) : 0), 0));
+export function incomeBaseOf(list = [], { today, ym } = {}) {
+  return Math.round((list || []).reduce((s, x) => s + (x ? baseAmountOf(x, { today, ym }) : 0), 0));
 }
+const monthEndOfYmd = (ymd) => { const [y, m] = String(ymd).split('-').map(Number); return `${y}-${String(m).padStart(2, '0')}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; };
+
+// ---------------------------------------------------------------- Ngân sách chi linh hoạt (HOME_DASHBOARD_YCPT §3, §5.1)
+/**
+ * Hàm thuần dùng chung cho màn "Xong" ở khởi tạo và trang chủ (AC-H17):
+ * F = max(0, thu nhập nền − cố định của tháng − để dành) (+ phần thưởng đã chia "Để tiêu"). null khi chưa có thu nhập.
+ */
+export function flexOf({ income, fixed = 0, saving = 0, boost = 0 } = {}) {
+  const inc = Number(income) || 0;
+  if (inc <= 0) return null;
+  return Math.max(0, Math.round(inc - (Number(fixed) || 0) - (Number(saving) || 0))) + Math.max(0, Math.round(Number(boost) || 0));
+}
+/**
+ * Mẫu chia ngân sách linh hoạt cho gia đình Việt (§3.4, người mới chưa có dữ liệu). Tổng 100%.
+ * Dòng "Ăn uống & đi chợ" gộp 2 hạng mục; 'khac' = phần còn lại (mọi hạng mục chưa có dòng riêng).
+ */
+export const FLEX_SPLIT_VN = [
+  { id: 'an-uong', name: 'Ăn uống & đi chợ', icon: '🍚', pct: 40, categoryIds: ['an-uong', 'di-cho'] },
+  { id: 'di-lai', name: 'Đi lại', icon: '🛵', pct: 10, categoryIds: ['di-lai'] },
+  { id: 'con-cai', name: 'Con cái', icon: '🧒', pct: 10, categoryIds: ['con-cai'] },
+  { id: 'mua-sam', name: 'Mua sắm', icon: '🛍️', pct: 12, categoryIds: ['mua-sam'] },
+  { id: 'hieu-hi', name: 'Hiếu hỉ, biếu', icon: '🎁', pct: 8, categoryIds: ['hieu-hi'] },
+  { id: 'giai-tri', name: 'Giải trí', icon: '🎬', pct: 8, categoryIds: ['giai-tri'] },
+  { id: 'suc-khoe', name: 'Sức khỏe', icon: '💊', pct: 5, categoryIds: ['suc-khoe'] },
+  { id: 'khac', name: 'Khác', icon: '📦', pct: 7, categoryIds: [] },
+];
 const addMonthsYmd = (ymd, k) => { const [y, m, d] = ymd.split('-').map(Number); const dt = new Date(y, m - 1 + k, Math.min(d, 28)); return ymdLocal(dt); };
 /**
  * Ước tính số tiền một kỳ (§2.3 `est`) → { value, source: 'avg'|'salary'|'day'|'user', n }.
