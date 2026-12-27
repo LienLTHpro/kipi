@@ -2,7 +2,7 @@
 // Cũng export phần giao diện mục tiêu (câu hỏi + kết quả) để trang Cài đặt dùng lại.
 import { escapeHTML, money, moneyShort } from '../format.js';
 import { icon } from '../ui.js';
-import { GOAL_TYPES } from '../data/presets.js';
+import { GOAL_TYPES, flexOf } from '../data/presets.js';
 import { GOAL_QUESTIONS, defaultInputs, planGoal, summarizePlan, suggestFormula, suggestBudgets, DISCLAIMER, withAssumptions, RISK_RETURN, questionChips, adjustInputs } from '../goals.js';
 import { bindMoneyInput, fmtMoneyInput, parseMoney, formulaBarHTML, formulaLegendHTML, openEditorOverlay } from './formulas.js';
 import {
@@ -33,11 +33,7 @@ export const DONE_COPY = {
 /** Điền {name}/{app}/{flex} vào câu (giá trị đã là chuỗi thuần, chưa escape). */
 export const fillCopy = (tpl, vars = {}) => tpl.replace(/\{(\w+)\}/g, (m, k) => (vars[k] ?? m));
 /** Tiền chi linh hoạt mỗi tháng sau khi để riêng tiền cố định và tiền để dành mục tiêu (không âm). null khi chưa có thu nhập. */
-export function flexMonthly({ income, fixedMonthly = 0, goalMonthly = 0 } = {}) {
-  const inc = Number(income) || 0;
-  if (inc <= 0) return null;
-  return Math.max(0, Math.round(inc - (Number(fixedMonthly) || 0) - (Number(goalMonthly) || 0)));
-}
+export const flexMonthly = ({ income, fixedMonthly = 0, goalMonthly = 0 } = {}) => flexOf({ income, fixed: fixedMonthly, saving: goalMonthly }); // AC-H17: chung công thức với trang chủ
 /** Tiêu đề + dòng phụ màn hoàn tất theo phương án C. */
 export function doneCopy({ name, appName, income, fixedMonthly, goalMonthly } = {}) {
   const nm = String(name || '').trim() || 'bạn';

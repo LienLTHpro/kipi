@@ -120,7 +120,10 @@ check('AC-V3: S1, 50/30/20, 25/1/2027, đã ghi lương 25tr + "thưởng Tết 
   assert.equal(t.incomeId, 'i-tet-li');
   assert.equal(store.isExtraIncomeTx(t), true); assert.equal(store.isExtraIncomeTx(l), false);
   const p = store.spendPlan('2027-01', new Date(2027, 0, 25));
-  assert.equal(p.base, 45e6); assert.equal(p.limit, 36e6); assert.equal(p.extraLogged, 25e6); assert.equal(p.incomeLogged, 50e6);
+  // HOME_DASHBOARD_YCPT: limit = F = nền 45tr (không phải 70tr) − cố định − để dành (thay cho 80% theo hũ)
+  const bp = store.budgetPlan('2027-01', { now: new Date(2027, 0, 25) });
+  assert.equal(bp.incomeBase, 45e6); assert.equal(p.limit, 45e6 - bp.fixed.total - bp.saving.total);
+  assert.equal(p.base, 45e6); assert.equal(p.extraLogged, 25e6); assert.equal(p.incomeLogged, 50e6);
   const w = store.windfalls({ now: new Date(2027, 0, 25) });
   assert.equal(w.length, 1); assert.equal(w[0].tx.id, t.id); assert.equal(w[0].amount, 25e6);
   assert.ok(Array.isArray(w[0].suggested) && w[0].suggested.reduce((s, x) => s + x.amount, 0) === 25e6);
