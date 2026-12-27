@@ -120,7 +120,7 @@ export const COPY = Object.freeze({
     later: 'Để sau',
     shared: 'Đã lưu ảnh thẻ khen',
     shareErr: 'Chưa chia sẻ được, bạn thử lại nhé',
-    cardBrand: 'Ghi bằng Kipi',
+    cardBrand: '{name} · {slogan}', // điền BRAND.name, BRAND.slogan (js/brand.js)
   },
   // Báo cáo: thẻ xem lại + bộ sưu tập huy hiệu
   reports: {

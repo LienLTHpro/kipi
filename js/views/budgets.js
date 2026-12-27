@@ -214,7 +214,7 @@ export function render(root, ctx) {
     const st = { name: '', icon: '🧾', cats: [], cadence: 'week' };
     const ICONS = ['🧾', '🍲', '🏠', '🐶', '🎮', '✈️', '🎓', '🧸', '🍼', '🚗'];
     const sh = ui.sheet({ title: 'Thêm khoản riêng', content: `<form class="pf-form" novalidate>
-      <p class="hint pf-sheet-intro">Gộp vài hạng mục thành một khoản, VD "Tiền ăn cả nhà" = Ăn ngoài + Đi chợ.</p>
+      <p class="hint pf-sheet-intro">Gộp vài hạng mục thành một khoản, VD "Tiền ăn cả nhà" = Ăn uống + Đi chợ.</p>
       <div class="field"><label for="e-name">Tên khoản</label><input id="e-name" class="input" maxlength="40" placeholder="VD: Tiền ăn cả nhà"></div>
       ${chipGroup('ic', ICONS.map((i) => ({ id: i, name: i })), st.icon, { label: 'Biểu tượng' })}
       ${chipGroup('cats', cats.map((c) => ({ id: c.id, name: c.name, icon: c.icon })), [], { multi: true, label: 'Gồm các hạng mục' })}

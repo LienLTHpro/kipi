@@ -115,8 +115,8 @@ test('có căn cứ: tăng so với tháng trước, khoản lặp lại, dự b
   const titles = ins.map((i) => i.title).join('\n');
   assert.ok(ins.length >= 3, titles);
   // NT-32 (đổi có chủ đích): tháng chưa hết thì so cùng số ngày của tháng trước
-  // FLEX_ENVELOPES_YCPT §3: hạng mục an-uong đổi tên hiển thị "Ăn uống" → "Ăn ngoài"
-  assert.match(titles, /Ăn ngoài tăng \d+% so với cùng kỳ tháng trước \(tới ngày 20\) \(\+[\d,]+tr\)/);
+  // FLEX_ENVELOPES_YCPT §3.1 (2.10.1): hạng mục an-uong hiển thị lại "Ăn uống"
+  assert.match(titles, /Ăn uống tăng \d+% so với cùng kỳ tháng trước \(tới ngày 20\) \(\+[\d,]+tr\)/);
   assert.match(titles, /Cà phê 20 lần, tổng 900k/);
   assert.ok(!/Nhà cửa/.test(titles));
   assert.match(titles, /Với nhịp này, tháng sẽ chi khoảng/);

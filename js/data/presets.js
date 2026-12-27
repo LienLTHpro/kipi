@@ -4,9 +4,10 @@ import { gapMonths, normalize as normalizeSchedule, perMonth as schPerMonth, isM
 
 export const DEFAULT_CATEGORIES = [
   // ---- CHI ----
-  // FLEX_ENVELOPES_YCPT §3: 'an-uong' hiển thị "Ăn ngoài" (giữ id); cafe/đồ uống tách sang 'cafe'
-  { id: 'an-uong', name: 'Ăn ngoài', icon: '🍜', kind: 'chi', keywords: ['ăn', 'cơm', 'phở', 'bún', 'mì cay', 'pizza', 'gà rán', 'kfc', 'lotteria', 'nhà hàng', 'quán', 'ăn sáng', 'ăn trưa', 'ăn tối', 'đồ ăn', 'grabfood', 'shopeefood', 'bánh', 'lẩu', 'nướng', 'bia', 'nhậu', 'cơm trưa', 'bún chả', 'ăn vặt', 'xôi', 'cháo', 'miến', 'hủ tiếu', 'bánh cuốn', 'chè', 'ốc', 'ăn ngoài', 'đặt đồ ăn', 'gọi đồ ăn', 'cơm văn phòng', 'cơm hộp', 'bánh mì', 'bún bò', 'baemin', 'gofood', 'be food', 'ăn đêm', 'cơm tấm', 'bún đậu'] },
-  { id: 'cafe', name: 'Cafe & đồ uống', icon: '☕', kind: 'chi', keywords: ['cà phê', 'cafe', 'cf', 'cafe sữa', 'highland', 'highlands', 'phúc long', 'katinat', 'cộng cà phê', 'starbucks', 'the coffee house', 'trà sữa', 'trà', 'trà chanh', 'trà đá', 'sinh tố', 'nước ép', 'nước mía', 'nước uống', 'gong cha', 'tocotoco', 'mixue', 'đồ uống', 'nước ngọt'] },
+  // FLEX_ENVELOPES_YCPT §3.1 (2.10.1): 'an-uong' = "Ăn uống": ăn ngoài cùng gia đình, đi ăn với bạn bè, liên hoan, gọi đồ ăn qua app;
+  // 'cafe' = "Cafe": đi cà phê, gặp gỡ, thư giãn (không phải bữa ăn)
+  { id: 'an-uong', name: 'Ăn uống', icon: '🍜', kind: 'chi', keywords: ['ăn', 'cơm', 'phở', 'bún', 'mì cay', 'pizza', 'gà rán', 'kfc', 'lotteria', 'nhà hàng', 'quán', 'ăn sáng', 'ăn trưa', 'ăn tối', 'đồ ăn', 'grabfood', 'shopeefood', 'bánh', 'lẩu', 'nướng', 'bia', 'nhậu', 'cơm trưa', 'bún chả', 'ăn vặt', 'xôi', 'cháo', 'miến', 'hủ tiếu', 'bánh cuốn', 'chè', 'ốc', 'ăn ngoài', 'đặt đồ ăn', 'gọi đồ ăn', 'cơm văn phòng', 'cơm hộp', 'bánh mì', 'bún bò', 'baemin', 'gofood', 'be food', 'ăn đêm', 'cơm tấm', 'bún đậu', 'liên hoan', 'đi ăn', 'ăn với bạn', 'tiệc', 'buffet', 'ship đồ ăn'] },
+  { id: 'cafe', name: 'Cafe', icon: '☕', kind: 'chi', keywords: ['cà phê', 'cafe', 'cf', 'cafe sữa', 'highland', 'highlands', 'phúc long', 'katinat', 'cộng cà phê', 'starbucks', 'the coffee house', 'trà sữa', 'trà', 'trà chanh', 'trà đá', 'sinh tố', 'nước ép', 'nước mía', 'nước uống', 'gong cha', 'tocotoco', 'mixue', 'đồ uống', 'nước ngọt', 'đi cafe', 'đi cà phê', 'ngồi cafe', 'cafe chill', 'chill', 'gặp gỡ', 'gặp bạn', 'gặp khách', 'coffee', 'cà fê'] },
   { id: 'di-cho', name: 'Đi chợ, siêu thị', icon: '🛒', kind: 'chi', keywords: ['đi chợ', 'chợ', 'siêu thị', 'thịt', 'rau', 'cá', 'trứng', 'gạo', 'winmart', 'bách hóa xanh', 'coopmart', 'thực phẩm', 'thịt rau', 'rau củ', 'trái cây', 'gia vị', 'dầu ăn', 'nước mắm', 'tôm', 'đồ nấu', 'thức ăn nấu', 'lotte mart', 'mm mega market', 'kingfoodmart'] },
   // FLEX_ENVELOPES_YCPT §3: đồ dùng gia đình (giấy, nước giặt, xà phòng…) và mua linh tinh
   { id: 'do-dung', name: 'Đồ dùng gia đình', icon: '🧴', kind: 'chi', keywords: ['đồ dùng', 'đồ dùng nhà', 'đồ dùng gia đình', 'đồ gia dụng', 'giấy vệ sinh', 'khăn giấy', 'giấy ăn', 'nước giặt', 'bột giặt', 'nước xả', 'xà phòng', 'xà bông', 'nước rửa bát', 'nước rửa chén', 'nước lau sàn', 'túi rác', 'chổi', 'cây lau nhà', 'bóng đèn', 'nồi', 'chảo', 'kem đánh răng', 'bàn chải', 'dầu gội', 'sữa tắm'] },
@@ -19,7 +20,7 @@ export const DEFAULT_CATEGORIES = [
   { id: 'hoc-tap', name: 'Học tập, phát triển', icon: '📚', kind: 'chi', keywords: ['sách', 'khóa học', 'học', 'lớp', 'tiếng anh', 'tiếng trung', 'hội thảo', 'workshop', 'udemy', 'coursera'] },
   { id: 'mua-sam', name: 'Mua sắm', icon: '🛍️', kind: 'chi', keywords: ['quần áo', 'giày', 'túi', 'shopee', 'sopi', 'shoppe', 'lazada', 'tiki', 'tiktok shop', 'mua', 'son', 'đồ', 'áo', 'quần', 'điện thoại mới', 'laptop'] },
   { id: 'giai-tri', name: 'Giải trí, du lịch', icon: '🎬', kind: 'chi', keywords: ['phim', 'xem phim', 'du lịch', 'khách sạn', 'karaoke', 'netflix', 'spotify', 'youtube', 'game', 'vé', 'đi chơi', 'resort', 'bar', 'pub', 'bi-a', 'bida', 'bi a'] },
-  { id: 'hieu-hi', name: 'Hiếu hỉ, biếu tặng', icon: '🎁', kind: 'chi', keywords: ['đám cưới', 'mừng cưới', 'đám hiếu', 'phúng viếng', 'sinh nhật', 'quà', 'biếu', 'mừng', 'lì xì', 'tặng', 'viếng', 'đám ma', 'đám tang', 'phúng', 'tân gia', 'thôi nôi', 'đầy tháng'] },
+  { id: 'hieu-hi', name: 'Hiếu hỉ, biếu tặng', icon: '🎁', kind: 'chi', keywords: ['đám cưới', 'mừng cưới', 'đám hiếu', 'phúng viếng', 'sinh nhật', 'quà', 'biếu', 'mừng', 'lì xì', 'tặng', 'viếng', 'đám ma', 'đám tang', 'phúng', 'tân gia', 'thôi nôi', 'đầy tháng', 'tiệc cưới', 'ăn cưới', 'đi cưới'] },
   { id: 'tu-thien', name: 'Từ thiện, cho đi', icon: '🤲', kind: 'chi', keywords: ['từ thiện', 'ủng hộ', 'quyên góp', 'công đức', 'chùa', 'cúng dường', 'giúp đỡ'] },
   { id: 'tiet-kiem', name: 'Tiết kiệm, đầu tư', icon: '🐷', kind: 'chi', keywords: ['tiết kiệm', 'gửi tiết kiệm', 'đầu tư', 'chứng chỉ quỹ', 'vàng', 'cổ phiếu', 'tích lũy', 'quỹ hưu', 'gửi tk', 'mua vàng'] },
   { id: 'tho-cung', name: 'Thờ cúng, lễ, giỗ', icon: '🕯️', kind: 'chi', keywords: ['giỗ', 'đồ lễ', 'rằm', 'mùng một', 'mồng một', 'thắp hương', 'hương hoa', 'vàng mã', 'cúng', 'lễ chùa', 'ông công ông táo'] },
@@ -450,8 +451,8 @@ export function flexOf({ income, fixed = 0, saving = 0, boost = 0 } = {}) {
  * cadence = nhịp mặc định ('day' | 'week' | 'month'); 'khac' = phần còn lại (mọi hạng mục chưa thuộc khoản nào). alt = gợi ý thay thế khi sắp hết.
  */
 export const FLEX_ENVELOPES = [
-  { id: 'an-uong', name: 'Ăn ngoài', icon: '🍜', categoryIds: ['an-uong'], cadence: 'day', hint: 'cơm, phở, đặt đồ ăn', alt: 'nấu ở nhà vài bữa sẽ vừa ngân sách' },
-  { id: 'cafe', name: 'Cafe & đồ uống', icon: '☕', categoryIds: ['cafe'], cadence: 'day', hint: 'cà phê, trà sữa, nước', alt: 'pha ở nhà vài hôm là vừa' },
+  { id: 'an-uong', name: 'Ăn uống', icon: '🍜', categoryIds: ['an-uong'], cadence: 'day', hint: 'ăn ngoài, liên hoan, gọi đồ ăn', alt: 'nấu ở nhà vài bữa sẽ vừa ngân sách' },
+  { id: 'cafe', name: 'Cafe', icon: '☕', categoryIds: ['cafe'], cadence: 'day', hint: 'cà phê, trà sữa, gặp gỡ', alt: 'pha ở nhà vài hôm là vừa' },
   { id: 'di-cho', name: 'Đi chợ & nấu ở nhà', icon: '🛒', categoryIds: ['di-cho'], cadence: 'week', hint: 'chợ, siêu thị, thịt rau', alt: 'tận dụng đồ còn trong tủ lạnh' },
   { id: 'do-dung', name: 'Đồ dùng gia đình', icon: '🧴', categoryIds: ['do-dung'], cadence: 'month', hint: 'giấy, nước giặt, xà phòng', alt: 'món còn dùng được thì để đầu kỳ sau' },
   { id: 'di-lai', name: 'Đi lại, xăng xe', icon: '🛵', categoryIds: ['di-lai'], cadence: 'week', hint: 'xăng, gửi xe, grab', alt: 'gom việc đi một chuyến cho đỡ xăng' },
@@ -467,12 +468,18 @@ export const FLEX_ENVELOPES = [
 /**
  * §5.1: ba mẫu chia phần linh hoạt (% theo khoản, tổng 100). Giả định & nguồn: docs/ba/FLEX_ENVELOPES_YCPT.md §5.1.
  */
+/** Tên 3 mẫu: gom một chỗ để team UX thay (name = tên đầy đủ, short = chip, desc = dòng phụ). */
+export const FLEX_PRESET_NAMES = {
+  'ban-ron': { name: 'Nhà bận — ăn ngoài nhiều', short: 'Nhà bận', desc: 'Ít nấu, hay ăn ngoài, gọi đồ ăn' },
+  'nau-nha': { name: 'Nấu ở nhà là chính', short: 'Nấu ở nhà', desc: 'Đi chợ nấu ăn, thỉnh thoảng ăn ngoài' },
+  'can-bang': { name: 'Cân bằng', short: 'Cân bằng', desc: 'Vừa nấu vừa ăn ngoài' },
+};
 export const FLEX_PRESETS = [
-  { id: 'ban-ron', name: 'Nhà bận — ăn ngoài nhiều', short: 'Nhà bận', icon: '🏃', desc: 'Ít nấu, hay ăn ngoài, gọi đồ ăn',
+  { id: 'ban-ron', ...FLEX_PRESET_NAMES['ban-ron'], icon: '🏃',
     pct: { 'an-uong': 30, cafe: 6, 'di-cho': 12, 'do-dung': 5, 'di-lai': 9, 'con-cai': 8, 'giai-tri': 6, 'mua-sam': 8, 'linh-tinh': 3, 'lam-dep': 3, 'suc-khoe': 4, 'hieu-hi': 4, khac: 2 } },
-  { id: 'nau-nha', name: 'Nấu ở nhà là chính', short: 'Nấu ở nhà', icon: '🍳', desc: 'Đi chợ nấu ăn, thỉnh thoảng ăn ngoài',
+  { id: 'nau-nha', ...FLEX_PRESET_NAMES['nau-nha'], icon: '🍳',
     pct: { 'an-uong': 8, cafe: 3, 'di-cho': 30, 'do-dung': 6, 'di-lai': 9, 'con-cai': 10, 'giai-tri': 7, 'mua-sam': 8, 'linh-tinh': 3, 'lam-dep': 3, 'suc-khoe': 5, 'hieu-hi': 6, khac: 2 } },
-  { id: 'can-bang', name: 'Cân bằng', short: 'Cân bằng', icon: '⚖️', desc: 'Vừa nấu vừa ăn ngoài',
+  { id: 'can-bang', ...FLEX_PRESET_NAMES['can-bang'], icon: '⚖️',
     pct: { 'an-uong': 17, cafe: 4, 'di-cho': 22, 'do-dung': 5, 'di-lai': 9, 'con-cai': 9, 'giai-tri': 7, 'mua-sam': 8, 'linh-tinh': 3, 'lam-dep': 3, 'suc-khoe': 4, 'hieu-hi': 6, khac: 3 } },
 ];
 export const DEFAULT_FLEX_PRESET = 'can-bang';

@@ -37,7 +37,8 @@ function family({ payday = true } = {}) {
   store.saveRecurring({ name: 'Sinh hoạt phí – Cho con học xa', amount: 5e6, day: 6, freq: 'month', categoryId: 'sinh-hoat-phi', templateId: 'sinh-hoat-phi', livingMode: 'transfer', startDate: '2026-12-01' });
   store.saveRecurring({ name: 'Bảo hiểm', amount: 3e6, day: 20, freq: 'month', categoryId: 'bao-hiem', startDate: '2026-12-01' });
   store.saveSettings({ onboarded: true, budgetStart: '2026-12-27' });
-  if (payday) store.setPayCycle('payday');
+  // 2.10.1: không cần bật — có lương ngày 5 thì kỳ tự theo ngày lương ('auto'); payday:false = chọn tay lịch dương
+  if (!payday) store.setPayCycle('calendar');
 }
 
 console.log('Sinh hoạt phí (AC-P1, P2)');
@@ -112,16 +113,79 @@ check('AC-P5: dailyGuide, weekPlan (vắt 2 kỳ), categoryPlan, homeSummary dù
   assert.equal(store.homeSummary(at(6, 1)).month.spent, 200000);
   assert.equal(store.spendPlan(undefined, at(6, 1)).spent, 200000);
 });
-check('AC-P6: fixture cũ → lịch dương (test cũ giữ nguyên), có lương chính → mời bật 1 lần', () => {
-  store.importJSON(HB);
+check('AC-P6 (2.10.1, thay kỳ vọng cũ "fixture cũ → lịch dương, mời bật"): fixture đã chọn tay lịch dương thì giữ; không còn lời mời', () => {
+  store.importJSON(HB); // fixture có meta.payCycleChosen = true, payCycle 'calendar'
   assert.equal(store.settings().payCycle, 'calendar'); assert.equal(store.payCycleDay(), 0);
   assert.equal(store.budgetPlan('2026-12', { now: at(20, 12, 2026) }).days, 31);
-  const sg = store.payCycleSuggest();
-  assert.ok(sg && sg.day === 5);
-  store.setPayCycle('calendar');
   assert.equal(store.payCycleSuggest(), null);
-  // người mới (store mặc định) cũng lịch dương cho tới khi khởi tạo bật
-  store.resetAll(); assert.equal(store.settings().payCycle, 'calendar');
+  // người mới: 'auto', chưa có lương → mùng 1
+  store.resetAll(); assert.equal(store.settings().payCycle, 'auto'); assert.equal(store.payCycleDay(), 0);
+  assert.equal(store.payCycleMode().mode, 'auto'); assert.equal(store.payCycleMode().effective, 'calendar');
+});
+
+console.log('Migrate paycycle-2: tháng chi tiêu bắt đầu từ ngày nhận lương (PAYCYCLE_YCPT §3.1)');
+/** Sổ cũ đã chạy paycycle-1 (lịch dương, chưa chọn tay), có/không lương ngày 5. */
+function oldBook({ salary = true, chosen = null, kind = 'luong' } = {}) {
+  const s = JSON.parse(HB);
+  s.settings.payCycle = chosen || 'calendar';
+  s.meta = { ...s.meta, migrations: ['income-schedule-1', 'income-v2-cb', 'home-budget-1', 'paycycle-1', 'envelopes-1'] };
+  if (chosen) s.meta.payCycleChosen = true; else delete s.meta.payCycleChosen;
+  s.profile.incomes = (s.profile.incomes || []).filter((x) => !['luong', 'luong-huu'].includes(x.incomeKind));
+  if (salary) s.profile.incomes.push({ id: 'i-luong', name: 'Lương', incomeKind: kind, amount: 45e6, freq: 'month', interval: 1, day: 5, memberId: 'me', startDate: '2026-01-01', certainty: 'chac-chan', variable: false, accountId: 'ngan-hang' });
+  store.importJSON(JSON.stringify(s));
+}
+check('sổ cũ có lương ngày 5, chưa chọn tay → tự theo ngày lương; 27/12 thuộc kỳ 5/12–4/1', () => {
+  oldBook();
+  assert.ok(store.meta().migrations.includes('paycycle-2'));
+  assert.equal(store.settings().payCycle, 'auto'); assert.equal(store.meta().payCycleChosen, false);
+  assert.equal(store.payCycleDay(), 5);
+  const k = store.currentPeriod(at(27, 12, 2026));
+  assert.equal(k.from, '2026-12-05'); assert.equal(k.to, '2027-01-04'); assert.equal(k.label, 'Kỳ lương 5/12–4/1');
+  assert.equal(store.homeSummary(at(27, 12, 2026)).plan.label, 'Kỳ lương 5/12–4/1');
+});
+check('lương hưu nhận hằng tháng ngày cố định cũng tính là lương', () => {
+  oldBook({ kind: 'luong-huu' });
+  const m = store.payCycleMode(); assert.equal(m.mode, 'auto'); assert.equal(m.effective, 'payday'); assert.equal(m.day, 5);
+});
+check('sổ cũ không có lương (chỉ thu nhập chung) → từ mùng 1', () => {
+  oldBook({ salary: false });
+  store.saveIncome({ incomeKind: 'lam-them', name: 'Bán hàng online', amount: 15e6, freq: 'month', day: 12, memberId: 'me', startDate: '2026-01-01' });
+  assert.equal(store.settings().payCycle, 'auto'); assert.equal(store.payCycleDay(), 0);
+  assert.equal(store.currentPeriod(at(27, 12, 2026)).label, 'Tháng 12/2026');
+});
+check('đã chọn tay lịch dương → giữ, dù có lương ngày 5; chọn tay theo lương cũng giữ', () => {
+  oldBook({ chosen: 'calendar' });
+  assert.equal(store.settings().payCycle, 'calendar'); assert.equal(store.meta().payCycleChosen, true); assert.equal(store.payCycleDay(), 0);
+  oldBook({ chosen: 'payday', salary: true });
+  assert.equal(store.settings().payCycle, 'payday'); assert.equal(store.payCycleDay(), 5);
+});
+check('migrate chỉ chạy 1 lần: sau đó chọn tay lịch dương, xuất/nhập lại vẫn lịch dương', () => {
+  oldBook();
+  store.setPayCycle('calendar');
+  store.importJSON(store.exportJSON());
+  assert.equal(store.payCycleDay(), 0); assert.equal(store.payCycleMode().chosen, true);
+  store.setPayCycle('auto');
+  assert.equal(store.payCycleMode().chosen, false); assert.equal(store.payCycleDay(), 5);
+});
+check('chưa chọn tay: thêm / sửa ngày / xoá lương → kỳ tự đổi theo', () => {
+  store.resetAll();
+  assert.equal(store.payCycleDay(), 0);
+  const inc = store.saveIncome({ incomeKind: 'luong', name: 'Lương', amount: 30e6, freq: 'month', day: 5, memberId: 'me', startDate: '2026-12-01' });
+  assert.equal(store.payCycleDay(), 5); assert.equal(store.currentPeriod(at(27, 12, 2026)).label, 'Kỳ lương 5/12–4/1');
+  store.saveIncome({ ...inc, day: 10 });
+  assert.equal(store.payCycleDay(), 10); assert.equal(store.currentPeriod(at(27, 12, 2026)).label, 'Kỳ lương 10/12–9/1');
+  store.saveIncome({ ...store.profile().incomes.find((x) => x.id === inc.id), day: 1 });
+  assert.equal(store.payCycleDay(), 0); // lương mùng 1 = lịch dương
+  store.deleteIncome(inc.id);
+  assert.equal(store.payCycleDay(), 0); assert.equal(store.currentPeriod(at(27, 12, 2026)).label, 'Tháng 12/2026');
+});
+check('đã chọn tay lịch dương: thêm lương không làm đổi kỳ; saveSettings({ payCycle }) cũng là chọn tay', () => {
+  store.resetAll();
+  store.setPayCycle('calendar');
+  store.saveIncome({ incomeKind: 'luong', name: 'Lương', amount: 30e6, freq: 'month', day: 5, memberId: 'me', startDate: '2026-12-01' });
+  assert.equal(store.payCycleDay(), 0);
+  store.saveSettings({ payCycle: 'auto' }); assert.equal(store.payCycleDay(), 5); assert.equal(store.meta().payCycleChosen, false);
+  store.saveSettings({ payCycle: 'calendar' }); assert.equal(store.meta().payCycleChosen, true); assert.equal(store.payCycleDay(), 0);
 });
 
 console.log('Lịch chi trả tới kỳ lương sau (AC-P7, P8)');

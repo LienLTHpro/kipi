@@ -3,6 +3,7 @@
 import { money, moneyShort, escapeHTML as esc } from '../format.js';
 import { fillPraise } from '../analysis.js';
 import { COPY, fill, NO_SURPLUS_LINES } from '../data/praise.js';
+import { BRAND } from '../brand.js';
 import { loadMarket } from './market.js';
 
 const C = COPY.screen, T = COPY.targets;
@@ -92,7 +93,7 @@ export async function drawShareCard(r, { showAmount = true } = {}) {
   g.fillStyle = '#FFFFFF'; g.font = F(500, 46);
   const line = r.praise ? fillPraise(r.praise.line, showAmount ? moneyShort(r.surplus) : '') : '';
   for (const l of wrap(g, line, 880).slice(0, 5)) { g.fillText(l, 540, y); y += 64; }
-  g.fillStyle = '#3EF0C0'; g.font = F(600, 34); g.fillText(C.cardBrand, 540, 1270);
+  g.fillStyle = '#3EF0C0'; g.font = F(600, 34); g.fillText(fill(C.cardBrand, { name: BRAND.name, slogan: BRAND.slogan }), 540, 1270);
   return new Promise((ok) => cv.toBlob((b) => ok(b), 'image/png'));
 }
 

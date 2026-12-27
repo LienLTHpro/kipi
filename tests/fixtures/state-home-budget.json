@@ -82,7 +82,8 @@
     "weekStart": 1,
     "savingPlan": {
       "mode": "auto"
-    }
+    },
+    "payCycle": "calendar"
   },
   "profile": {
     "city": null,
@@ -854,7 +855,8 @@
   "meta": {
     "nudges": {},
     "migrations": [],
-    "catsV21": true
+    "catsV21": true,
+    "payCycleChosen": true
   },
   "spendBoost": {},
   "budgetMoves": {}

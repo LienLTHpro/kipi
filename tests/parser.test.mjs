@@ -414,5 +414,26 @@ for (const [t, c] of [['trà sữa 45k', 'cafe'], ['cafe sáng 30k', 'cafe'], ['
   e21(t, { type: 'chi', categoryId: c });
 }
 
+// ---------- FLEX_ENVELOPES_YCPT §3.1 (2.10.1): Ăn uống (ăn ngoài, đi ăn với bạn, liên hoan, gọi đồ ăn) ↔ Cafe (gặp gỡ, thư giãn) ----------
+// with = tag phụ "ăn cùng ai" (gia-dinh | ban-be | lien-hoan | app), chỉ có khi hạng mục là Ăn uống
+for (const [t, c, w] of [
+  ['đi cafe với bạn 50k', 'cafe', null], ['cà phê gặp khách 120k', 'cafe', null], ['cafe chill 65k', 'cafe', null], ['ngồi cafe 40k', 'cafe', null],
+  ['trà sữa 45k', 'cafe', null], ['cafe với đồng nghiệp 90k', 'cafe', null], ['gặp gỡ bạn bè 200k', 'cafe', null], ['đi cà phê gặp gỡ đối tác 150k', 'cafe', null],
+  ['di cafe 30k', 'cafe', null],
+  ['đi ăn với bạn 300k', 'an-uong', 'ban-be'], ['ăn với bạn 250k', 'an-uong', 'ban-be'], ['đi nhậu với hội bạn 400k', 'an-uong', 'ban-be'],
+  ['đi ăn gặp bạn 300k', 'an-uong', 'ban-be'], ['cafe ăn sáng với bạn 80k', 'an-uong', 'ban-be'],
+  ['liên hoan công ty 500k', 'an-uong', 'lien-hoan'], ['tiệc cuối năm phòng 600k', 'an-uong', 'lien-hoan'], ['buffet nướng 450k', 'an-uong', null],
+  ['ăn tối với gia đình 600k', 'an-uong', 'gia-dinh'], ['cả nhà đi ăn lẩu 700k', 'an-uong', 'gia-dinh'],
+  ['gọi đồ ăn qua app 150k', 'an-uong', 'app'], ['grabfood 89k', 'an-uong', 'app'], ['shopeefood 120k', 'an-uong', 'app'], ['be food 70k', 'an-uong', 'app'],
+  ['baemin 100k', 'an-uong', 'app'], ['ship đồ ăn 90k', 'an-uong', 'app'], ['đặt đồ ăn trưa 60k', 'an-uong', 'app'],
+  ['phở 45k', 'an-uong', null], ['đặt bàn nhà hàng 1tr', 'an-uong', null],
+  ['tiệc cưới bạn 500k', 'hieu-hi', null],
+]) {
+  check(`ăn uống/cafe: parseEntry("${t}") → ${c}${w ? ' · ' + w : ''}`, () => {
+    const r = parseEntry(t, { now: NOW });
+    assert.equal(r.type, 'chi', t); assert.equal(r.categoryId, c, t); assert.equal(r.with, w, t);
+  });
+}
+
 console.log(`\nParser: ${pass} đạt, ${fail} trượt (tổng ${pass + fail})`);
 process.exit(fail ? 1 : 0);

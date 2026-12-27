@@ -28,7 +28,17 @@
 - **Kỳ** khóa `ym` = tháng chứa ngày bắt đầu: `from = P/ym`, `to = P/(ym+1) − 1 ngày` (P > số ngày của tháng → ngày cuối tháng). Ví dụ P = 5: kỳ `2027-01` = 5/1–4/2 (31 ngày). Nhãn **"Kỳ lương 5/1–4/2"**.
 - Ngày lương rơi **cuối tuần/lễ vẫn theo ngày khai** (ghi chú ở Cài đặt). Lương về sớm 1–2 ngày: giao dịch vẫn tính vào kỳ theo `incomeDue`.
 - Áp dụng cho: `budgetPlan` (số ngày của kỳ, thu nền, cố định trong kỳ), `dailyGuide`, `weekPlan` (mỗi ngày lấy d của kỳ chứa ngày đó), `categoryPlan`, `homeSummary`, `streak`, `spendPlan`, `checkLimit`, Báo cáo kỳ "Tháng".
-- **Bật mặc định:** khởi tạo lưu nguồn thu xong mà có lương chính ngày cố định → `payday`. **Migrate an toàn:** sổ cũ/file sao lưu/fixture chưa có trường → `calendar` (số liệu không tự đổi); nếu có lương chính thì Kế hoạch tháng và Cài đặt **mời bật 1 chạm** (`payCycleSuggest`, hỏi 1 lần). Store mặc định `calendar` nên test cũ (lịch dương) giữ nguyên.
+- ~~Bật mặc định khi khởi tạo; sổ cũ giữ lịch dương và mời bật 1 chạm~~ → **thay bằng §3.1 (2.10.1)**.
+
+### 3.1 Tháng chi tiêu bắt đầu từ ngày nhận lương (chốt 27/12/2026, bản 2.10.1)
+
+- **Quy tắc mặc định (`payCycle: 'auto'`)**: có **lương chính** (nguồn nền loại Lương/Lương hưu, hằng tháng, ngày cố định > 1) → kỳ bắt đầu từ ngày đó; không nhập lương, chỉ có thu nhập chung không phải lương tháng (hoặc lương mùng 1) → **từ mùng 1**.
+- **Tự cập nhật**: chưa chọn tay thì thêm/sửa ngày/xoá lương → kỳ tự đổi theo (tính lại mỗi lần, không lưu ngày).
+- **Chọn tay thắng mặc định**: Cài đặt → Tháng chi tiêu có 3 lựa chọn: **"Tự động: theo ngày nhận lương (ngày 5)"** (hoặc "Tự động: từ mùng 1" khi chưa có lương) · "Từ ngày nhận lương" · "Theo tháng dương lịch". Chọn 2 lựa chọn sau → `meta.payCycleChosen = true`; chọn Tự động → bỏ cờ. `saveSettings({ payCycle })` cũng ghi cờ như vậy.
+- **Sổ đang dùng**: migrate `paycycle-2` (1 lần) đặt `'auto'` cho mọi sổ **chưa chọn tay**; đã chọn tay (cờ = true) giữ nguyên. Bỏ hành vi "sổ cũ giữ lịch dương, phải bấm 1 lần".
+- **Bỏ** lời mời "Tính theo kỳ lương?" ở sheet Cách tính/Kế hoạch; `payCycleSuggest()` giữ tên, luôn trả `null`. Khởi tạo không tự ghi `payCycle` nữa.
+- API: `payCycleMode()` → `{ mode: 'auto'|'payday'|'calendar', chosen, effective, day, payday }`; `setPayCycle('auto'|'payday'|'calendar')`.
+- Test cũ viết cho lịch dương mà fixture có lương ngày 5: fixture `state-home-budget.json` ghi **chọn tay `calendar`** (`meta.payCycleChosen: true`); người mới trong `home-budget.test.mjs` (AC-H5, H6) gọi `setPayCycle('calendar')`.
 
 ## 4. Lịch chi trả trong kỳ (C)
 
@@ -60,7 +70,7 @@
 | P3 | Lương 45tr ngày 5, `payday`: kỳ ngày 10/1 = 5/1–4/2 (31 ngày), nhãn "Kỳ lương 5/1–4/2"; ngày 3/1 thuộc kỳ 5/12–4/1. |
 | P4 | Cố định kỳ 5/1–4/2 = SHP 5tr (6/1) + nhà 7tr (10/1) + bảo hiểm 3tr (20/1) + trích quỹ học phí; F = 45tr − cố định − để dành; d = F ÷ 31. |
 | P5 | `dailyGuide`, `weekPlan`, `categoryPlan`, `homeSummary` dùng cùng kỳ (tuần 1–7/2 vắt qua 2 kỳ lấy d của từng kỳ). |
-| P6 | Sổ cũ/fixture không có `payCycle` → `calendar`, mọi test cũ đạt; có lương chính → `payCycleSuggest` ≠ null; `setPayCycle` không hỏi lại. |
+| P6 | (2.10.1) Sổ cũ chưa chọn tay, có lương ngày 5 → `paycycle-2` đặt `auto`, ngày 27/12 thuộc **"Kỳ lương 5/12–4/1"**; không lương (chỉ thu nhập chung) → "Tháng 12/2026"; đã chọn tay → giữ; thêm/sửa/xoá lương khi chưa chọn tay → kỳ tự đổi; `payCycleSuggest()` = null. |
 | P7 | `payTimeline` ngày 1/1 (chưa có số dư): mốc 1/1→5/1, gồm các khoản chi trong cửa sổ và mốc lương 5/1; `reserve` = khoản chi trong kỳ 5/1–4/2, đúng tổng và số khoản. |
 | P8 | Có số dư ví 10tr ngày 6/1: số dư sau mốc giảm dần, mốc đầu < 0 là `firstShort`. |
 | P9 | `habitStatus`: start 1/1/2027, ngày 15/1 → learning, day 15; tới khi có 2 kỳ trọn → ready. Trước ready `categoryPlan` không dùng 'history'. |

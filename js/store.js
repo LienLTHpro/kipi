@@ -85,9 +85,10 @@ function defaultSettings() {
     forecastBuffer: 0, // số dư tối thiểu muốn giữ khi dự báo 12 tháng (cờ short)
     // HOME_DASHBOARD_YCPT §5.3: ngày bắt đầu tính ngân sách (khởi tạo xong = hôm nay), trần mức hôm nay, tuần từ thứ Hai, để dành
     budgetStart: null, dailyCapMult: 1.5, weekStart: 1, savingPlan: { mode: 'auto' },
-    // PAYCYCLE_YCPT §3, §5: 'payday' = tháng chi tiêu tính từ ngày lương chính | 'calendar' = tháng dương lịch (mặc định của store;
-    // khởi tạo bật 'payday' khi lương chính có ngày cố định). trackFrom = ngày theo dõi chính thức; includeTrial = tính cả dữ liệu chạy thử vào thói quen
-    payCycle: 'calendar', trackFrom: null, includeTrial: false,
+    // PAYCYCLE_YCPT §3, §3.1: 'auto' (mặc định) = có lương chính ngày cố định → tháng chi tiêu tính từ ngày lương, không có → từ mùng 1;
+    // 'payday' | 'calendar' = người dùng tự chọn trong Cài đặt (meta.payCycleChosen = true, thắng mặc định).
+    // trackFrom = ngày theo dõi chính thức; includeTrial = tính cả dữ liệu chạy thử vào thói quen
+    payCycle: 'auto', trackFrom: null, includeTrial: false,
     // FLEX_ENVELOPES_YCPT §4, §5, §7: mẫu chia phần linh hoạt (null = 'can-bang', chưa chọn), nhịp riêng từng khoản, khoản đang tắt, cảnh báo theo khoản
     flexPreset: null, envCadence: {}, envOff: [], envAlerts: true,
     // SAVINGS_CELEBRATE_YCPT §4, §5: dòng động lực tiết kiệm trên Trang chủ, hiện số tiền trên thẻ khen khi chia sẻ
@@ -111,6 +112,9 @@ function defaults() {
   };
 }
 
+/** FLEX_ENVELOPES_YCPT §3.1: Ăn uống cùng gia đình / bạn bè / liên hoan / gọi qua app (tx.with). */
+export const EAT_WITH_IDS = ['gia-dinh', 'ban-be', 'lien-hoan', 'app'];
+export const EAT_WITH_LABEL = { 'gia-dinh': 'Cùng gia đình', 'ban-be': 'Với bạn bè', 'lien-hoan': 'Liên hoan', app: 'Gọi qua app' };
 /** Bổ sung trường v2 còn thiếu cho một giao dịch (không suy đoán). */
 function normalizeTx(t, s) {
   const tx = {
@@ -128,6 +132,8 @@ function normalizeTx(t, s) {
   if (tx.type === 'chi' && tx.categoryId === 'tiet-kiem') tx.type = 'de-danh';
   if (tx.type === 'de-danh') { tx.categoryId = 'tiet-kiem'; tx.forWho = null; }
   if (tx.spreadMonths === undefined) tx.spreadMonths = null;
+  // FLEX_ENVELOPES_YCPT §3.1: tag phụ Ăn uống cùng ai — chỉ giữ giá trị hợp lệ và khi hạng mục là Ăn uống
+  if ('with' in tx && !(EAT_WITH_IDS.includes(tx.with) && tx.categoryId === 'an-uong')) delete tx.with;
   return tx;
 }
 
@@ -263,7 +269,9 @@ function ensureShape(s) {
   migrateIncomeV2(st);
   migrateHomeBudget(st);
   migratePayCycle(st, o(s.settings));
+  migratePayCycle2(st);
   migrateEnvelopes(st);
+  migrateEnvelopes2(st);
   return st;
 }
 
@@ -304,6 +312,23 @@ function migrateEnvelopes(st) {
   return st;
 }
 
+// ---------------------------------------------------------------- Migrate tên Ăn uống / Cafe (FLEX_ENVELOPES_YCPT §3.1)
+const MIG_ENV2 = 'envelopes-2';
+/** Tên cũ → tên mới, chỉ đổi khi người dùng chưa tự đổi (tên còn đúng tên mặc định cũ). */
+const ENV2_RENAME = { 'an-uong': ['Ăn ngoài', 'Ăn uống'], cafe: ['Cafe & đồ uống', 'Cafe'] };
+/** Chạy MỘT lần: hạng mục và khoản linh hoạt "Ăn ngoài" → "Ăn uống", "Cafe & đồ uống" → "Cafe" (cả tên lưu trong hạn mức khoản). */
+function migrateEnvelopes2(st) {
+  const migs = Array.isArray(st.meta.migrations) ? st.meta.migrations : [];
+  if (migs.includes(MIG_ENV2)) return st;
+  for (const [id, [from, to]] of Object.entries(ENV2_RENAME)) {
+    const c = st.categories.find((x) => x.id === id);
+    if (c && c.name === from) c.name = to;
+    for (const b of st.budgets) if (b.scope === 'category' && b.refId === id && b.name === from) b.name = to;
+  }
+  st.meta.migrations = [...migs, MIG_ENV2];
+  return st;
+}
+
 // ---------------------------------------------------------------- Migrate chu kỳ lương (PAYCYCLE_YCPT §5)
 const MIG_PAY = 'paycycle-1';
 /**
@@ -324,6 +349,23 @@ function migratePayCycle(st, rawSettings) {
   if (!DATE_RE.test(s.trackFrom || '')) s.trackFrom = null;
   s.includeTrial = s.includeTrial === true;
   st.meta.migrations = [...migs, MIG_PAY];
+  return st;
+}
+
+// ---------------------------------------------------------------- Migrate chu kỳ lương lần 2 (PAYCYCLE_YCPT §3.1)
+const MIG_PAY2 = 'paycycle-2';
+/**
+ * Chạy MỘT lần: bỏ hành vi "sổ cũ giữ lịch dương, mời bật 1 chạm". Người dùng chưa tự chọn (meta.payCycleChosen ≠ true) → 'auto':
+ * có lương chính ngày cố định thì tháng chi tiêu tính từ ngày lương, không có thì từ mùng 1. Đã tự chọn → giữ nguyên lựa chọn.
+ */
+function migratePayCycle2(st) {
+  const migs = Array.isArray(st.meta.migrations) ? st.meta.migrations : [];
+  if (migs.includes(MIG_PAY2)) return st;
+  const s = st.settings;
+  if (st.meta.payCycleChosen === true && ['payday', 'calendar'].includes(s.payCycle)) { /* lựa chọn tay thắng mặc định */ } else {
+    s.payCycle = 'auto'; st.meta.payCycleChosen = false;
+  }
+  st.meta.migrations = [...migs, MIG_PAY2];
   return st;
 }
 
@@ -570,6 +612,11 @@ export function saveSettings(patch = {}) {
   }
   if (p.name !== undefined) { const me = state.members.find((m) => m.id === 'me'); if (me && (!me.name || me.name === 'Mình' || me.name === state.settings.name)) me.name = p.name || 'Mình'; }
   if (p.reminders) p.reminders = { ...state.settings.reminders, ...p.reminders };
+  // PAYCYCLE_YCPT §3.1: ghi payCycle trực tiếp = chọn tay ('payday'/'calendar'); 'auto' = bỏ chọn tay
+  if ('payCycle' in p) {
+    if (p.payCycle === 'payday' || p.payCycle === 'calendar') state.meta.payCycleChosen = true;
+    else { p.payCycle = 'auto'; state.meta.payCycleChosen = false; }
+  }
   // HOME_DASHBOARD_YCPT §5.3: khởi tạo xong → ngân sách tính từ hôm nay (Q3: người mới giữa tháng chỉ nhận phần ngày còn lại)
   if (p.onboarded === true && !state.settings.onboarded && !('budgetStart' in p)) {
     const first = oldestTxDate(), t = todayStr();
@@ -1169,6 +1216,7 @@ function patchTx(t, patch) {
   t.auto = (t.auto || []).filter((f) => !(f in p));
   if (t.type === 'chi' && t.categoryId === 'tiet-kiem') t.type = 'de-danh';
   if (t.type === 'de-danh') { t.categoryId = 'tiet-kiem'; t.forWho = null; }
+  if ('with' in t && !(EAT_WITH_IDS.includes(t.with) && t.categoryId === 'an-uong' && t.type === 'chi')) delete t.with;
   if (money) { delete t.debtPrincipal; delete t.debtId; if ('incomeId' in p && !p.incomeId) { t.incomeDue = null; delete t.incomePrevDue; } applyTxSideEffects(t); }
   return before;
 }
@@ -2397,23 +2445,27 @@ export function mainPayday({ now = new Date() } = {}) {
   }
   return best ? { day: best.day, income: best.income } : null;
 }
-/** Ngày bắt đầu kỳ chi tiêu (2–31) hoặc 0 = tháng dương lịch. payCycle 'payday' ('auto' cũ) → ngày lương chính (nếu có, > 1); còn lại → 0. */
-export function payCycleDay() {
-  const m = state.settings.payCycle;
-  if (m !== 'payday' && m !== 'auto') return 0;
+/**
+ * Chế độ tháng chi tiêu (PAYCYCLE_YCPT §3.1) → { mode: 'auto'|'payday'|'calendar', chosen, effective: 'payday'|'calendar', day (0 | P), payday }.
+ * Chưa tự chọn → 'auto': có lương chính ngày > 1 → theo ngày lương, không → mùng 1. Thêm/sửa/xoá lương thì tự đổi theo (tính lại mỗi lần gọi).
+ */
+export function payCycleMode() {
+  const s = state.settings.payCycle;
+  const chosen = state.meta.payCycleChosen === true && (s === 'payday' || s === 'calendar');
+  const mode = chosen ? s : 'auto';
   const mp = mainPayday();
-  return mp && mp.day > 1 ? Math.min(31, mp.day) : 0;
+  const pd = mp && mp.day > 1 ? Math.min(31, mp.day) : 0;
+  const day = mode === 'calendar' ? 0 : pd;
+  return { mode, chosen, effective: day ? 'payday' : 'calendar', day, payday: mp };
 }
-/** Có nên mời bật "tháng chi tiêu tính từ ngày lương" không → { day, income } | null (đang lịch dương, có lương chính ngày > 1, chưa từng chọn). */
-export function payCycleSuggest() {
-  if (state.settings.payCycle === 'payday' || state.settings.payCycle === 'auto' || state.meta.payCycleChosen) return null;
-  const mp = mainPayday();
-  return mp && mp.day > 1 ? mp : null;
-}
-/** Chọn chu kỳ: 'payday' | 'calendar' (ghi nhận đã chọn, không hỏi lại). */
+/** Ngày bắt đầu kỳ chi tiêu (2–31) hoặc 0 = tháng dương lịch. */
+export function payCycleDay() { return payCycleMode().day; }
+/** Bỏ từ 2.10.1 (kỳ tự theo ngày lương, không mời bật nữa). Giữ để mã cũ không vỡ: luôn null. */
+export function payCycleSuggest() { return null; }
+/** Chọn chu kỳ: 'auto' (theo quy tắc, bỏ cờ chọn tay) | 'payday' | 'calendar' (chọn tay, thắng mặc định). */
 export function setPayCycle(mode) {
-  state.settings.payCycle = mode === 'payday' ? 'payday' : 'calendar';
-  state.meta.payCycleChosen = true;
+  if (mode === 'payday' || mode === 'calendar') { state.settings.payCycle = mode; state.meta.payCycleChosen = true; }
+  else { state.settings.payCycle = 'auto'; state.meta.payCycleChosen = false; }
   persist();
   return state.settings.payCycle;
 }
@@ -2765,7 +2817,7 @@ export function categoryPlan(ym, { now = new Date(), plan } = {}) {
 
 const CAD_RANK = { day: 0, week: 1, month: 2 };
 const ALERT_RANK = { pace: 1, 70: 2, 90: 3, over: 4 };
-const ENV_LABEL = { 'an-uong': 'Tiền ăn ngoài', cafe: 'Tiền cafe', 'di-cho': 'Tiền đi chợ', 'di-lai': 'Tiền đi lại' };
+const ENV_LABEL = { 'an-uong': 'Tiền ăn uống', cafe: 'Tiền cafe', 'di-cho': 'Tiền đi chợ', 'di-lai': 'Tiền đi lại' };
 const OVER_ALT = { 'an-uong': 'mấy ngày tới nấu ở nhà nhé', cafe: 'mấy hôm tới pha ở nhà nhé', 'di-cho': 'tận dụng đồ còn trong tủ lạnh nhé' };
 /** Mẩu chi linh hoạt theo khoản trong [from, to] (+ khoản đang ghi `extra` nếu có). */
 function envShares(from, to, extra) {
@@ -3592,7 +3644,7 @@ export const store = {
   windfalls, suggestAllocation, allocateWindfall, deferWindfall, estimateCheck, reviewEstimate, shiftIncomeDue, overdueIncomes,
   savingsInterest, maturityOf, syncAssetIncome, logMaturity,
   // kỳ lương, lịch chi trả, giai đoạn học thói quen (PAYCYCLE_YCPT)
-  mainPayday, payCycleDay, payCycleSuggest, setPayCycle, budgetPeriod, periodKeyOf, currentPeriod, payTimeline,
+  EAT_WITH_IDS, EAT_WITH_LABEL, mainPayday, payCycleMode, payCycleDay, payCycleSuggest, setPayCycle, budgetPeriod, periodKeyOf, currentPeriod, payTimeline,
   trackFrom, habitSince, trialTransactions, deleteTrialData, habitStatus, habitProposal, applyHabitProposal,
   // khoản chi linh hoạt theo nhịp (FLEX_ENVELOPES_YCPT)
   flexPresets, setFlexPreset, envelopes, envelopeAlerts, markEnvAlert, saveEnvelope, setEnvelopeCadence, setEnvelopeEnabled, resetEnvelope,

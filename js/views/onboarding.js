@@ -429,7 +429,7 @@ export function render(root, ctx) {
         bindOpenInc(el);
         setFootSum(incFootText());
       },
-      next: (el) => { if (st.openInc && !tryClose(el)) return false; st.openInc = null; saveIncomes(); autoPayCycle(); return true; },
+      next: (el) => { if (st.openInc && !tryClose(el)) return false; st.openInc = null; saveIncomes(); return true; /* PAYCYCLE_YCPT §3.1: kỳ tự theo ngày nhận lương (payCycle 'auto') */ },
       focus: '[data-iamt]',
     }),
 
@@ -481,7 +481,7 @@ export function render(root, ctx) {
     habits: () => ({
       html: `${head('☕', 'Thói quen chi tiêu', 'Vài câu nhanh để Kipi gợi ý hạn mức hợp với nhà mình.')}
         <div class="ob-habit"><p class="ob-habit__q">Nhà mình ăn uống thế nào?</p>${chipsHTML('flexPreset', (store.flexPresets?.() || []).map((x) => ({ id: x.id, name: x.short, icon: x.icon })), st.flexPreset ?? store.settings().flexPreset ?? '')}
-          <p class="hint ob-habit__hint">Kipi chia tiền ăn ngoài, đi chợ, mua sắm… theo lựa chọn này. Đổi lúc nào cũng được.</p></div>
+          <p class="hint ob-habit__hint">Kipi chia tiền ăn uống, đi chợ, mua sắm… theo lựa chọn này. Đổi lúc nào cũng được.</p></div>
         ${HABIT_QS.slice(0, 3).map((q) => `<div class="ob-habit"><p class="ob-habit__q">${esc(q.q)}</p>${chipsHTML(q.key, q.opts.map(([id, name]) => ({ id, name })), st.habits[q.key] ?? '')}</div>`).join('')}
         <button type="button" class="ob-create ob-cats-link" data-custom-cats>
           <span class="ob-create__art" aria-hidden="true">🏷️</span>
@@ -1080,15 +1080,6 @@ export function render(root, ctx) {
     });
     r.id = saved?.id || r.id;
     return saved || r;
-  }
-  /** PAYCYCLE_YCPT §3: lương chính có ngày cố định → tháng chi tiêu tính từ ngày lương (mặc định bật, đổi ở Cài đặt → Dữ liệu). */
-  function autoPayCycle() {
-    try {
-      if (typeof store.mainPayday !== 'function' || store.meta().payCycleChosen) return;
-      const mp = store.mainPayday();
-      const want = mp && mp.day > 1 ? 'payday' : 'calendar';
-      if (store.settings().payCycle !== want) store.saveSettings({ payCycle: want });
-    } catch (e) { console.warn('payCycle', e); }
   }
   function saveIncomes() {
     for (const id of st.removedInc) { try { D.deleteIncome(id); } catch (e) { console.warn(e); } }

@@ -1095,6 +1095,17 @@ function spreadHintOf(F, R, repeat) {
 }
 
 // NT-28: chi cho bố mẹ/ông bà theo kiểu biếu, gửi, cho → Phụng dưỡng
+// FLEX_ENVELOPES_YCPT §3.1: từ chỉ bữa ăn (thắng cafe), từ chỉ cafe/gặp gỡ (thắng bạn bè), nhóm "ăn cùng ai" (tag phụ `with`)
+const EAT_WORDS = ['ăn', 'đi ăn', 'liên hoan', 'tiệc', 'buffet', 'nhậu', 'đặt đồ ăn', 'gọi đồ ăn', 'ship đồ ăn'];
+const EAT_NOT = ['ăn cưới', 'đám cưới', 'tiệc cưới'];
+const EAT_FOOD = ['cơm', 'phở', 'bún', 'bánh mì', 'lẩu', 'nướng', 'pizza', 'gà rán', 'xôi', 'cháo', 'miến', 'hủ tiếu', 'nhà hàng', 'grabfood', 'shopeefood', 'baemin', 'be food', 'gofood'];
+const CAFE_WORDS = ['cafe', 'cà phê', 'cf', 'coffee', 'cà fê', 'trà sữa', 'gặp gỡ', 'gặp bạn', 'chill', 'ngồi cafe', 'đi cafe'];
+const EAT_WITH = [
+  ['app', ['grabfood', 'shopeefood', 'be food', 'befood', 'baemin', 'gofood', 'now food', 'loship', 'đặt đồ ăn', 'gọi đồ ăn', 'ship đồ ăn', 'qua app', 'đặt app', 'gọi app']],
+  ['lien-hoan', ['liên hoan', 'tiệc', 'team building', 'tất niên', 'party', 'liên hoan công ty']],
+  ['ban-be', ['bạn', 'bạn bè', 'hội bạn', 'đồng nghiệp', 'anh em', 'chị em', 'bạn thân', 'đứa bạn']],
+  ['gia-dinh', ['cả nhà', 'gia đình', 'nhà mình', 'vợ chồng', 'với vợ', 'với chồng', 'với con', 'các con', 'bố mẹ', 'ông bà', 'cả gia đình']],
+];
 const PARENT_GIVE_RE = /(^|\s)(bieu|gui|dua|phung duong|cho)(?=\s|$)/;
 const NOT_PARENT_GIVE_RE = /(^|\s)(qua|mung|sinh nhat|li xi|mua|thuoc|kham|vien phi)(?=\s|$)/;
 
@@ -1276,6 +1287,16 @@ export function parseEntry(text, opts = {}) {
     type = 'chi'; typeGuessed = true;
     best = pick('chi'); categoryId = best ? best.cat.id : null;
   }
+  // FLEX_ENVELOPES_YCPT §3.1: Ăn uống ↔ Cafe. "ăn/liên hoan/tiệc/buffet/nhậu" thắng "cafe"; "cafe/trà sữa/gặp gỡ" thắng "bạn bè"
+  const hasAny = (list) => list.some((ph) => findPhrase(TF, R, ph).length > 0);
+  let eatWith = null;
+  if (type === 'chi') {
+    const eat = hasAny(EAT_WORDS) && !hasAny(EAT_NOT);
+    const cafe = hasAny(CAFE_WORDS);
+    if (eat && catOK('an-uong') && (!categoryId || ['cafe', 'khac-chi', 'giai-tri'].includes(categoryId))) categoryId = 'an-uong';
+    else if (!eat && cafe && catOK('cafe') && (!categoryId || ['an-uong', 'khac-chi', 'giai-tri'].includes(categoryId)) && !(categoryId === 'an-uong' && hasAny(EAT_FOOD))) categoryId = 'cafe';
+    if (categoryId === 'an-uong') eatWith = EAT_WITH.find(([, list]) => hasAny(list))?.[0] || null;
+  }
   // NT-28: biếu/gửi/cho bố mẹ, ông bà → Phụng dưỡng
   const whoMem = who.forWho ? (members || []).find((x) => x && x.id === who.forWho) : null;
   const toParent = (whoMem && ['bo-me', 'ong-ba'].includes(whoMem.relation)) || (!whoMem && ['bo-me', 'ong-ba'].includes(who.rel));
@@ -1339,6 +1360,8 @@ export function parseEntry(text, opts = {}) {
     // hạng mục khả dĩ theo điểm (để thẻ xác nhận gợi ý 3 hạng mục tiếp theo)
     // --- thu nhập V2 (INCOME_V2_CB_SPEC §3.3)
     incomeKindHint, ticker, needsSplit, loss,
+    // FLEX_ENVELOPES_YCPT §3.1: Ăn uống cùng ai ('gia-dinh' | 'ban-be' | 'lien-hoan' | 'app' | null) — chỉ lưu, Báo cáo nhóm sau
+    with: eatWith,
     ...(principal !== undefined ? { principal } : {}),
     categoryCandidates: (type === 'de-danh' || type === 'chuyen' || loss ? [] :scored.filter((x) => !type || x.cat.kind === type).sort((a, b) => b.score - a.score).map((x) => x.cat.id)).slice(0, 4),
   };

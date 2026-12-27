@@ -32,8 +32,8 @@ Thu nhập nền của kỳ                     45.000.000
 
 | id khoản | Tên hiển thị | Hạng mục gộp | Nhịp mặc định |
 |---|---|---|---|
-| `an-uong` | Ăn ngoài | an-uong (đổi tên "Ăn uống" → **"Ăn ngoài"**, giữ id) | Ngày |
-| `cafe` | Cafe & đồ uống | **cafe (mới)** | Ngày |
+| `an-uong` | Ăn uống (2.10.1; bản 2.9 là "Ăn ngoài") | an-uong (giữ id) | Ngày |
+| `cafe` | Cafe (2.10.1; bản 2.9 là "Cafe & đồ uống") | **cafe (mới)** | Ngày |
 | `di-cho` | Đi chợ & nấu ở nhà | di-cho | Tuần |
 | `do-dung` | Đồ dùng gia đình | **do-dung (mới)** | Tháng |
 | `di-lai` | Đi lại, xăng xe | di-lai | Tuần |
@@ -48,6 +48,15 @@ Thu nhập nền của kỳ                     45.000.000
 
 - **Dữ liệu cũ không đổi**: giao dịch giữ `categoryId`. Migrate `envelopes-1`: đổi tên "Ăn uống" → "Ăn ngoài" nếu người dùng chưa tự đổi; bỏ từ khóa cafe/đồ uống khỏi `an-uong`, "đồ gia dụng" khỏi `nha-cua` (từ khóa mặc định); thêm 3 hạng mục mới vào hũ của công thức tự tạo (cạnh an-uong / di-cho / mua-sam); bỏ hạn mức **tự gợi ý** (`auto`) dạng gộp cũ "Ăn uống & đi chợ", "Mua sắm + làm đẹp" để mẫu chi tiết thay vào. Hạn mức người dùng đặt tay giữ nguyên.
 - Parser: *cà phê, cafe, cf, trà sữa, trà, sinh tố, Highlands, Phúc Long, Katinat…* → Cafe; *giấy vệ sinh, nước giặt, bột giặt, xà phòng, nước rửa bát, đồ dùng nhà, đồ gia dụng…* → Đồ dùng; *grabfood, shopeefood, cơm trưa, đặt đồ ăn, cơm văn phòng* → Ăn ngoài; *chợ, siêu thị, thịt, rau, hoa quả, gia vị* → Đi chợ; *linh tinh, lặt vặt, văn phòng phẩm* → Mua linh tinh. Test cũ "cà phê …" kỳ vọng `an-uong` → **đổi thành `cafe`** (phân loại mới đúng hơn).
+
+### 3.1 Ăn uống và Cafe (chốt 27/12/2026, bản 2.10.1)
+
+- `an-uong` hiển thị lại **"Ăn uống"** (hạng mục và khoản linh hoạt): ăn ngoài cùng gia đình, đi ăn với bạn bè, liên hoan, gọi đồ ăn qua app (grabfood, shopeefood, be food, baemin…). Từ khóa thêm: *liên hoan, đi ăn, ăn với bạn, tiệc, buffet, ship đồ ăn* (đã có *đặt/gọi đồ ăn*).
+- `cafe` hiển thị **"Cafe"**: đi cà phê, gặp gỡ, thư giãn (không phải bữa ăn). Thêm: *đi cafe, ngồi cafe, cafe chill, chill, gặp gỡ, gặp bạn, gặp khách*.
+- **Ưu tiên** trong parser: có từ chỉ bữa ăn (*ăn, đi ăn, liên hoan, tiệc, buffet, nhậu, gọi/đặt/ship đồ ăn*) → Ăn uống, thắng "cafe"; không có thì từ cafe (*cafe, cà phê, trà sữa, gặp gỡ, chill…*) → Cafe, thắng "bạn bè/gặp gỡ". Ngoại lệ: *tiệc cưới, ăn cưới, đi cưới* → Hiếu hỉ.
+- **Tag phụ** `tx.with` (chỉ khi hạng mục Ăn uống): `app` (gọi qua app) > `lien-hoan` (liên hoan, tiệc, tất niên) > `ban-be` (bạn, đồng nghiệp, hội bạn) > `gia-dinh` (cả nhà, gia đình, với vợ/chồng/con, bố mẹ). Chỉ lưu (Báo cáo nhóm sau), không có UI; đổi sang hạng mục khác hoặc giá trị lạ → bỏ.
+- Migrate `envelopes-2` (1 lần): hạng mục và tên lưu trong hạn mức khoản "Ăn ngoài" → "Ăn uống", "Cafe & đồ uống" → "Cafe", chỉ khi người dùng chưa tự đổi.
+- Tên 3 mẫu chia giữ nguyên, gom ở `FLEX_PRESET_NAMES` (`js/data/presets.js`) để team UX thay.
 
 ## 4. Nhịp theo từng khoản
 

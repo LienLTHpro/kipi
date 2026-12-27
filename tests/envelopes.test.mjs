@@ -49,7 +49,7 @@ check('linh hoạt kỳ 15tr, mẫu Nhà bận → Ăn ngoài 4,5tr nhịp ngày
   assert.equal(p.flexMonth, 15e6); assert.equal(p.days, 30);
   const c = store.categoryPlan('2026-11', { now: nov(18) });
   const au = c.find((r) => r.categoryId === 'an-uong');
-  assert.equal(au.budget, 4.5e6); assert.equal(au.cadence, 'day'); assert.equal(au.name, 'Ăn ngoài');
+  assert.equal(au.budget, 4.5e6); assert.equal(au.cadence, 'day'); assert.equal(au.name, 'Ăn uống'); // 2.10.1: trước là 'Ăn ngoài'
   assert.equal(c.reduce((s, r) => s + r.budget, 0), 15e6);
   assert.equal(c.find((r) => r.categoryId === 'mua-sam').budget, 1.2e6);
   store.setFlexPreset('can-bang');
@@ -84,7 +84,7 @@ check('Ăn ngoài tuần dùng ≥ 70% → alert 70 có "nấu ở nhà" + đi c
   flex15(); add('an-uong', 300000, 16); add('an-uong', 200000, 17); add('an-uong', 250000, 18);
   const e = env(nov(19), 'an-uong');
   assert.equal(e.level, '70'); assert.equal(e.alert.key, 'an-uong:70:2026-11-16');
-  assert.match(e.alert.text, /^Tiền ăn ngoài tuần này còn 300k cho 4 ngày — nấu ở nhà vài bữa sẽ vừa ngân sách \(đi chợ tuần còn 420k\)$/);
+  assert.match(e.alert.text, /^Tiền ăn uống tuần này còn 300k cho 4 ngày — nấu ở nhà vài bữa sẽ vừa ngân sách \(đi chợ tuần còn 420k\)$/);
   const al = store.envelopeAlerts(nov(19));
   assert.equal(al[0].id, 'an-uong'); assert.equal(al[0].level, '70');
   const r = store.checkLimit({ type: 'chi', categoryId: 'an-uong', amount: 200000, date: dn(19) });
@@ -174,7 +174,7 @@ check('saveEnvelope theo % và số tiền; đổi mẫu không đè khoản đ�
 });
 
 console.log('Migrate envelopes-1 (E2)');
-check('sổ cũ: "Ăn uống" → "Ăn ngoài", gỡ từ khóa cafe khỏi an-uong, có cafe/do-dung/linh-tinh, bỏ hạn mức auto gộp cũ, giữ hạn mức tay và giao dịch', () => {
+check('sổ cũ: "Ăn uống" qua envelopes-1 ("Ăn ngoài") rồi envelopes-2 về lại "Ăn uống", gỡ từ khóa cafe khỏi an-uong, có cafe/do-dung/linh-tinh, bỏ hạn mức auto gộp cũ, giữ hạn mức tay và giao dịch', () => {
   const s = JSON.parse(HB);
   s.categories = s.categories.filter((c) => !['cafe', 'do-dung', 'linh-tinh'].includes(c.id)).map((c) => (c.id === 'an-uong' ? { ...c, name: 'Ăn uống', keywords: ['ăn', 'cà phê', 'trà sữa', 'phở'] } : c));
   s.budgets = [
@@ -186,16 +186,42 @@ check('sổ cũ: "Ăn uống" → "Ăn ngoài", gỡ từ khóa cafe khỏi an-u
   s.meta = { nudges: {}, catsV21: true, migrations: ['home-budget-1', 'paycycle-1'] };
   store.importJSON(JSON.stringify(s));
   const au = store.category('an-uong');
-  assert.equal(au.name, 'Ăn ngoài'); assert.ok(!au.keywords.includes('cà phê')); assert.ok(au.keywords.includes('phở'));
+  // 2.10.1: envelopes-2 đổi "Ăn ngoài" → "Ăn uống" (kỳ vọng cũ 'Ăn ngoài')
+  assert.equal(au.name, 'Ăn uống'); assert.ok(!au.keywords.includes('cà phê')); assert.ok(au.keywords.includes('phở'));
   for (const id of ['cafe', 'do-dung', 'linh-tinh']) assert.ok(store.category(id), id);
   assert.deepEqual(store.budgets().map((b) => b.id), ['b2']);
   assert.ok(store.formula('f1').buckets[0].categoryIds.includes('cafe'));
   assert.equal(store.transaction('t1').categoryId, 'an-uong');
-  assert.ok(store.meta().migrations.includes('envelopes-1'));
-  // chạy lại không đổi tên người dùng đã tự đặt
-  const again = JSON.parse(store.exportJSON()); again.categories.find((c) => c.id === 'an-uong').name = 'Ăn uống';
+  assert.ok(store.meta().migrations.includes('envelopes-1') && store.meta().migrations.includes('envelopes-2'));
+  // chạy lại không đổi tên người dùng đã tự đặt (kể cả đặt lại đúng tên cũ "Ăn ngoài")
+  const again = JSON.parse(store.exportJSON()); again.categories.find((c) => c.id === 'an-uong').name = 'Ăn ngoài';
   store.importJSON(JSON.stringify(again));
-  assert.equal(store.category('an-uong').name, 'Ăn uống');
+  assert.equal(store.category('an-uong').name, 'Ăn ngoài');
+});
+
+console.log('Migrate envelopes-2, tag phụ Ăn uống (2.10.1)');
+check('envelopes-2: "Ăn ngoài" → "Ăn uống", "Cafe & đồ uống" → "Cafe" (cả tên trong hạn mức); tên tự đặt giữ nguyên', () => {
+  const s = JSON.parse(HB);
+  s.categories = s.categories.map((c) => (c.id === 'an-uong' ? { ...c, name: 'Ăn ngoài' } : c.id === 'cafe' ? { ...c, name: 'Cafe & đồ uống' } : c.id === 'di-cho' ? { ...c, name: 'Chợ búa' } : c));
+  s.budgets = [{ id: 'b1', scope: 'category', refId: 'an-uong', name: 'Ăn ngoài', amount: 4e6, period: 'month' }, { id: 'b2', scope: 'category', refId: 'cafe', name: 'Cà phê sáng', amount: 5e5, period: 'month' }];
+  s.meta = { ...s.meta, migrations: ['income-schedule-1', 'income-v2-cb', 'home-budget-1', 'paycycle-1', 'paycycle-2', 'envelopes-1'] };
+  store.importJSON(JSON.stringify(s));
+  assert.equal(store.category('an-uong').name, 'Ăn uống'); assert.equal(store.category('cafe').name, 'Cafe'); assert.equal(store.category('di-cho').name, 'Chợ búa');
+  assert.equal(store.budgets().find((b) => b.id === 'b1').name, 'Ăn uống'); assert.equal(store.budgets().find((b) => b.id === 'b2').name, 'Cà phê sáng');
+  assert.ok(store.meta().migrations.includes('envelopes-2'));
+  assert.equal(P.FLEX_ENVELOPES.find((e) => e.id === 'an-uong').name, 'Ăn uống'); assert.equal(P.FLEX_ENVELOPES.find((e) => e.id === 'cafe').name, 'Cafe');
+  assert.equal(P.FLEX_PRESETS[0].short, P.FLEX_PRESET_NAMES['ban-ron'].short);
+});
+check('giao dịch Ăn uống lưu tag with; đổi sang hạng mục khác thì bỏ; giá trị lạ bị bỏ', () => {
+  store.importJSON(HB);
+  const t = store.addTransaction({ type: 'chi', categoryId: 'an-uong', amount: 300000, note: 'Đi ăn với bạn', with: 'ban-be' }, { learn: false });
+  assert.equal(store.transaction(t.id).with, 'ban-be');
+  store.updateTransaction(t.id, { categoryId: 'cafe' });
+  assert.equal('with' in store.transaction(t.id), false);
+  const u = store.addTransaction({ type: 'chi', categoryId: 'an-uong', amount: 100000, note: 'x', with: 'hang-xom' }, { learn: false });
+  assert.equal('with' in store.transaction(u.id), false);
+  const v = store.addTransaction({ type: 'chi', categoryId: 'cafe', amount: 50000, note: 'cafe', with: 'ban-be' }, { learn: false });
+  assert.equal('with' in store.transaction(v.id), false);
 });
 
 console.log(`\nenvelopes: ${pass} đạt, ${fail} lỗi`);

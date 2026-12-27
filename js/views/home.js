@@ -588,7 +588,8 @@ export function render(root, ctx) {
     const mName = payday ? 'kỳ này' : `tháng ${Number(String(plan.ym).slice(5))}`;
     const leftNote = dl > 0 ? `${dl} ngày còn lại ${mName}` : '';
     const boostNote = month.boost > 0 ? `gồm ${moneyShort(month.boost)} từ thưởng` : leftNote;
-    const mLabel = payday ? 'Kỳ lương này' : 'Tháng này';
+    // PAYCYCLE_YCPT §3.1: kỳ theo ngày lương hiện rõ khoảng ngày (VD "Kỳ 5/12–4/1")
+    const mLabel = payday ? (plan.from && plan.to ? `Kỳ ${dm(plan.from)}–${dm(plan.to)}` : 'Kỳ lương này') : 'Tháng này';
     const mo = tile({ href: '#/reports', label: mLabel, val: moneyShort(month.spent), of: noInc ? 'đã tiêu' : `/ ${moneyShort(month.budget)}`,
       pct: noInc ? null : month.budget > 0 ? (month.spent / month.budget) * 100 : 0, cls: noInc ? '' : lvl(month.spent, month.budget), note: noInc ? '' : boostNote,
       aria: noInc ? `${mLabel} đã tiêu ${moneyShort(month.spent)}` : `${mLabel} đã tiêu ${moneyShort(month.spent)} trên ${moneyShort(month.budget)}${boostNote ? `, ${boostNote}` : ''}` });
@@ -776,15 +777,13 @@ export function render(root, ctx) {
       <tbody>${rows.map((r) => `<tr><td><span aria-hidden="true">${escapeHTML(r.icon || '•')}</span> ${escapeHTML(r.name)}${r.source === 'user' ? ' <small>tự đặt</small>' : ''}</td>
         <td>${CAD_NAME[r.cadence] || 'Tháng'}</td><td class="num">${flex0 > 0 ? Math.round(((r.baseBudget ?? r.budget) / flex0) * 100) : 0}</td>
         <td class="num money">${moneyShort(fromStart ? (r.periodBudget ?? r.budget) : r.budget)}</td></tr>`).join('')}</tbody></table>
-      <p class="home-calc__note">Khoản <b>Ngày</b> (ăn ngoài, cafe): hôm nay tiêu ít thì phần dư dồn sang các ngày sau trong tuần. Khoản <b>Tuần</b> tính từ thứ Hai. Khoản <b>Tháng</b> tiêu lúc nào cũng được, miễn trong ${kName}.</p>
+      <p class="home-calc__note">Khoản <b>Ngày</b> (ăn uống, cafe): hôm nay tiêu ít thì phần dư dồn sang các ngày sau trong tuần. Khoản <b>Tuần</b> tính từ thứ Hai. Khoản <b>Tháng</b> tiêu lúc nào cũng được, miễn trong ${kName}.</p>
       <a class="btn btn--outline btn--block" href="#/budgets" data-close>Chia lại theo ý mình</a>
     </section>` : '';
-    // PAYCYCLE_YCPT §3, §5: mời bật kỳ lương (sổ cũ), giai đoạn học thói quen, đủ dữ liệu → đề xuất theo thói quen
-    let sug = null, hs = null;
-    try { sug = has(store, 'payCycleSuggest') ? store.payCycleSuggest() : null; } catch { sug = null; }
+    // PAYCYCLE_YCPT §3.1, §5: kỳ tự theo ngày nhận lương (không mời bật nữa); giai đoạn học thói quen, đủ dữ liệu → đề xuất theo thói quen
+    let hs = null;
     try { hs = has(store, 'habitStatus') ? store.habitStatus(now) : null; } catch { hs = null; }
     const habitReadyAsk = hs?.ready && !(has(store, 'meta') && store.meta().habitProposalSeen);
-    const nextKy = sug && has(store, 'budgetPeriod') ? store.budgetPeriod(ymAdd(ymd(now).slice(0, 7), Number(ymd(now).slice(8)) >= sug.day ? 0 : -1), { payday: sug.day }) : null;
     const box = document.createElement('div');
     box.className = 'home-plan home-calc';
     box.innerHTML = `
@@ -811,20 +810,11 @@ export function render(root, ctx) {
         </div>
       </div>
       ${tbl}`}
-      ${sug ? `<div class="home-plan__ask" role="group" aria-label="Tháng chi tiêu theo kỳ lương">
-        <p>Lương về <b>ngày ${sug.day}</b>. Tính tháng chi tiêu từ ngày nhận lương${nextKy ? ` (kỳ ${dm(nextKy.from)}–${dm(nextKy.to)})` : ''}?</p>
-        <div class="home-plan__ask-acts"><button type="button" class="btn btn--soft btn--sm" data-paycycle="payday">Tính theo kỳ lương</button>
-          <button type="button" class="btn btn--ghost btn--sm" data-paycycle="calendar">Giữ tháng dương lịch</button></div></div>` : ''}
       ${hs?.learning ? `<p class="home-plan__learn">🌱 Kipi đang học thói quen chi tiêu của bạn · ngày ${hs.day}/${hs.total}</p>` : ''}
       ${habitReadyAsk ? `<a class="home-plan__learn is-ready" href="#/budgets?habit=1" data-close>✨ Đã đủ 2 tháng dữ liệu — xem đề xuất hạn mức theo thói quen của bạn ${ui.icon('chevron', 14)}</a>` : ''}
       <div class="home-plan__extra">${monthCardHTML(p.ym, now)}${jarsHTML()}</div>`;
     const sh = ui.sheet({ title: `Cách tính tiền tiêu ${p.payday ? String(p.label || '').toLowerCase() : monthLabel(p.ym).toLowerCase()}`, content: box });
     box.querySelectorAll('a[href]').forEach((a) => a.addEventListener('click', () => sh.close()));
-    box.querySelectorAll('[data-paycycle]').forEach((b) => b.addEventListener('click', () => {
-      store.setPayCycle(b.dataset.paycycle);
-      sh.close();
-      ui.toast(b.dataset.paycycle === 'payday' ? `Đã tính tháng chi tiêu từ ngày ${sug.day}` : 'Giữ tháng dương lịch. Đổi lại ở Cài đặt → Dữ liệu', { type: 'ok' });
-    }));
     box.querySelectorAll('[data-mult]').forEach((b) => b.addEventListener('click', () => {
       store.saveSettings({ dailyCapMult: Number(b.dataset.mult) });
       box.querySelectorAll('[data-mult]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));

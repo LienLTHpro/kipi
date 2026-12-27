@@ -62,6 +62,7 @@ export function render(root, ctx) {
     // PAYCYCLE_YCPT §3, §5
     const mp = safe(() => store.mainPayday(), null);
     const pd = safe(() => store.payCycleDay(), 0);
+    const pcm = safe(() => store.payCycleMode(), { mode: 'auto' });
     const kyNow = pd ? safe(() => store.currentPeriod(), null) : null;
     const tf = s.trackFrom || null;
     const dmy = (d) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}/${d.slice(0, 4)}`;
@@ -101,7 +102,7 @@ export function render(root, ctx) {
               ${formulaBarHTML(f, Number(s.monthlyIncome) || 0)}</span>
             <span class="set-chev">${icon('chevron', 18)}</span>
           </button>
-          ${row({ act: 'go', extra: ' data-to="budgets"', ic: '🚦', iconBg: 'warn-50', title: 'Chia tiền chi tiêu', sub: 'Ăn ngoài, đi chợ, mua sắm… theo ngày, tuần, tháng' })}
+          ${row({ act: 'go', extra: ' data-to="budgets"', ic: '🚦', iconBg: 'warn-50', title: 'Chia tiền chi tiêu', sub: 'Ăn uống, cafe, đi chợ, mua sắm… theo ngày, tuần, tháng' })}
           ${row({ act: 'categories', ic: '🏷️', iconBg: 'b4-50', title: 'Hạng mục', sub: `${store.categories('chi', { visible: true }).length} chi · ${store.categories('thu', { visible: true }).length} thu` })}
           ${row({ act: 'go', extra: ' data-to="members"', ic: '👨‍👩‍👧', iconBg: 'b6-50', title: 'Thành viên', sub: members.length > 1 ? members.map((m) => esc(m.name)).slice(0, 4).join(', ') : 'Thêm người nhà để biết chi cho ai' })}
         </div>
@@ -150,7 +151,7 @@ export function render(root, ctx) {
         <h2 class="section-title">Dữ liệu</h2>
         <div class="card card--flush set-group">
           ${demoOn ? row({ act: 'exit-demo', ic: '🧪', iconBg: 'accent-50', title: 'Thoát dữ liệu mẫu', sub: 'Quay lại dữ liệu thật của bạn', chevron: false }) : ''}
-          ${row({ act: 'paycycle', ic: '🗓️', iconBg: 'b3-50', title: 'Tháng chi tiêu', sub: pd ? `Từ ngày nhận lương (ngày ${pd})${kyNow ? ` · ${esc(kyNow.label.replace('Kỳ lương ', 'kỳ '))}` : ''}` : `Theo tháng dương lịch${mp && mp.day > 1 ? ` · lương về ngày ${mp.day}` : ''}` })}
+          ${row({ act: 'paycycle', ic: '🗓️', iconBg: 'b3-50', title: 'Tháng chi tiêu', sub: (pcm.mode === 'auto' ? 'Tự động: ' : '') + (pd ? `${pcm.mode === 'auto' ? 'theo' : 'Theo'} ngày nhận lương (ngày ${pd})${kyNow && pcm.mode !== 'auto' ? ` · ${esc(kyNow.label.replace('Kỳ lương ', 'kỳ '))}` : ''}` : `${pcm.mode === 'auto' ? 'từ' : 'Theo tháng dương lịch, từ'} mùng 1${pcm.mode === 'calendar' && mp && mp.day > 1 ? ` · lương về ngày ${mp.day}` : ''}`) })}
           ${row({ act: 'track', ic: '🌱', iconBg: 'b1-50', title: 'Bắt đầu theo dõi chính thức', sub: tf ? `Từ ${dmy(tf)}${nTrial ? ` · ${nTrial} khoản chạy thử ${s.includeTrial ? 'đang tính vào thói quen' : 'không tính vào thói quen'}` : ''}` : 'Chưa đặt · mọi dữ liệu đều dùng để học thói quen' })}
           ${row({ act: 'export', ic: icon('download', 20), iconBg: 'b2-50', title: 'Sao lưu', sub: lastBackup ? `Lần gần nhất ${lastBackup}` : 'Tải về file dữ liệu (.json)', chevron: false })}
           ${row({ act: 'import', ic: icon('upload', 20), iconBg: 'b7-50', title: 'Khôi phục', sub: 'Mở file sao lưu đã tải trước đó', chevron: false })}
@@ -319,17 +320,21 @@ export function render(root, ctx) {
     const mp = store.mainPayday?.();
     const ok = mp && mp.day > 1;
     const ky = ok ? store.budgetPeriod(store.todayStr().slice(0, 7), { payday: mp.day }) : null;
+    const cur = store.payCycleMode?.() || { mode: 'auto' };
     pickSheet({
       title: 'Tháng chi tiêu',
-      intro: ok ? 'Ngân sách tháng, mức mỗi ngày, ngân sách theo khoản và báo cáo "Tháng" tính theo kỳ bạn chọn.' : 'Cần một nguồn lương có ngày nhận cố định (Hồ sơ → Thu nhập) để tính theo kỳ lương.',
+      intro: 'Ngân sách tháng, mức mỗi ngày, ngân sách theo khoản và báo cáo "Tháng" đều tính theo cách bạn chọn ở đây.',
       options: [
+        { id: 'auto', name: 'Tự động',
+          desc: ok ? `Theo ngày nhận lương (ngày ${mp.day}), kỳ hiện tại ${ky.label.replace('Kỳ lương ', '')}. Đổi hoặc xoá lương, Kipi tự tính lại.` : 'Từ mùng 1. Khi bạn thêm lương có ngày nhận cố định, Kipi tự chuyển sang tính từ ngày nhận lương.' },
         { id: 'payday', name: ok ? `Từ ngày nhận lương (ngày ${mp.day})` : 'Từ ngày nhận lương', desc: ok ? `Ví dụ kỳ ${ky.label.replace('Kỳ lương ', '')}. Ngày lương rơi vào cuối tuần, ngày lễ vẫn tính theo ngày đã khai.` : 'Chưa có lương ngày cố định' },
         { id: 'calendar', name: 'Theo tháng dương lịch', desc: 'Từ ngày 1 tới cuối tháng' },
       ],
-      value: store.payCycleDay?.() ? 'payday' : 'calendar',
+      value: cur.mode,
       onPick: (v) => {
         if (v === 'payday' && !ok) { ui.toast('Thêm lương có ngày nhận cố định ở Hồ sơ → Thu nhập trước nhé', { type: 'err' }); return; }
-        store.setPayCycle(v); ui.toast(v === 'payday' ? `Tháng chi tiêu tính từ ngày ${mp.day}` : 'Tháng chi tiêu theo dương lịch', { type: 'ok' });
+        store.setPayCycle(v);
+        ui.toast(v === 'calendar' ? 'Tháng chi tiêu theo dương lịch' : v === 'payday' || ok ? `Tháng chi tiêu tính từ ngày ${mp.day}` : 'Tháng chi tiêu tính từ mùng 1', { type: 'ok' });
       },
     });
   }

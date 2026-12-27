@@ -124,6 +124,8 @@ const newcomer = ({ incomes = [['luong', 25e6, 5, 'me'], ['luong', 20e6, 10, 'me
   fixed.forEach(([n, a, d, c]) => store.saveRecurring({ name: n, amount: a, day: d, categoryId: c, freq: 'month', startDate: '2026-12-27' }));
   if (goal) store.saveGoal({ type: 'quy-du-phong', title: 'Quỹ dự phòng', monthlyNeed: goal, targetAmount: goal * 12 });
   store.saveSettings({ onboarded: true, budgetStart: '2026-12-27' });
+  // 2.10.1 (paycycle-2): có lương ngày 5 thì mặc định kỳ theo ngày lương; các AC-H5/H6 viết cho tháng dương lịch → chọn tay 'calendar'
+  store.setPayCycle('calendar');
 };
 check('AC-H5: khởi tạo 27/12 (2 lương, 3 cố định, mục tiêu 9tr) → kỳ đầu 3.871.000, hôm nay 774.000, tuần 774.000; không có 19,2tr/7,2tr', () => {
   newcomer();
@@ -220,7 +222,7 @@ check('AC-H12: người mới → mẫu, Σ = F, Ăn ngoài 4,08tr (17%, nhịp 
   const c = store.categoryPlan('2026-12', { now: day(20) });
   assert.equal(c.reduce((s, r) => s + r.budget, 0), 24e6);
   const au = c.find((r) => r.categoryId === 'an-uong');
-  assert.equal(au.budget, 4.08e6); assert.equal(au.name, 'Ăn ngoài'); assert.equal(au.source, 'template'); assert.deepEqual(au.categoryIds, ['an-uong']); assert.equal(au.cadence, 'day');
+  assert.equal(au.budget, 4.08e6); assert.equal(au.name, 'Ăn uống'); // 2.10.1: trước là 'Ăn ngoài' assert.equal(au.source, 'template'); assert.deepEqual(au.categoryIds, ['an-uong']); assert.equal(au.cadence, 'day');
   assert.equal(c.find((r) => r.categoryId === 'di-cho').budget, 5.28e6); assert.equal(c.find((r) => r.categoryId === 'di-cho').cadence, 'week');
   assert.equal(c[c.length - 1].categoryId, 'khac');
   store.saveBudget({ scope: 'category', refId: 'mua-sam', amount: 3e6, period: 'month' });
@@ -292,7 +294,7 @@ check('AC-H13: 7 ngày liền ≤ 774k, có giao dịch ≥ 3/7 ngày → { days
 check('checkLimit trả thêm flexLeftToday, catLeft ("Còn 654k hôm nay · Ăn uống còn …")', () => {
   fresh(); spend(12e6, 1, 19);
   const r = store.checkLimit({ type: 'chi', categoryId: 'an-uong', amount: 120000, date: ds(20) });
-  assert.equal(r.flexLeftToday, 880000); assert.equal(r.catLeft, 4.08e6 - 2.04e6 - 120000); assert.equal(r.catName, 'Ăn ngoài');
+  assert.equal(r.flexLeftToday, 880000); assert.equal(r.catLeft, 4.08e6 - 2.04e6 - 120000); assert.equal(r.catName, 'Ăn uống');
   assert.equal(r.env.id, 'an-uong'); assert.equal(r.env.cadence, 'day'); assert.ok(r.env.today && r.env.week);
 });
 check('homeSummary: đúng khuôn §5.1 (trang chủ chỉ gọi hàm này)', () => {

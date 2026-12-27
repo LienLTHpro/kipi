@@ -404,6 +404,7 @@ function draftFromParse(store, r, text, input) {
     // thu nhập V2 (INCOME_V2_CB_SPEC §3.3): loại thu, mã cổ phiếu; lãi đầu tư đã chốt là thu thêm, không cần nguồn
     incomeKindHint: r.type === 'thu' ? r.incomeKindHint || null : null, ticker: r.ticker || null,
     extra: r.type === 'thu' && r.incomeKindHint === 'lai-dau-tu' ? true : null,
+    with: r.with || null, // FLEX_ENVELOPES_YCPT §3.1: Ăn uống cùng ai (chỉ lưu)
   };
   const conf = {}, src = {};
   const parsed = new Set();
@@ -544,7 +545,7 @@ export function openEditor(ctx, tx) {
     forWho: tx.forWho ?? null, necessity: tx.necessity ?? null, fixed: tx.fixed ?? null, planned: tx.planned ?? null,
     place: tx.place ?? null, tags: [...(tx.tags || [])], mood: tx.mood ?? null, split: tx.split ? JSON.parse(JSON.stringify(tx.split)) : null,
     goalId: tx.goalId ?? null, recurringId: tx.recurringId ?? null, repeat: null, auto: [...(tx.auto || [])],
-    spreadMonths: tx.spreadMonths ?? null, incomeId: tx.incomeId ?? null, incomeDue: tx.incomeDue ?? null,
+    spreadMonths: tx.spreadMonths ?? null, incomeId: tx.incomeId ?? null, incomeDue: tx.incomeDue ?? null, with: tx.with ?? null,
   };
   renderConfirm(ctx, shell.box, {
     draft, meta: { conf: {}, src: {}, guessed: {}, parsed: new Set(), cands: [] },
@@ -1408,6 +1409,7 @@ function renderConfirm(ctx, box, { draft, meta, raw, input, photo, missing, edit
       fixed: draft.fixed ?? null, planned: chi ? draft.planned ?? null : null, place: draft.place || null,
       tags: draft.tags || [], mood: chi ? draft.mood ?? null : null, split: sp, goalId: draft.goalId || null,
       recurringId: draft.recurringId || null, auto: (draft.auto || []).filter((f) => !touched.has(f)),
+      ...(chi && draft.categoryId === 'an-uong' && draft.with ? { with: draft.with } : {}),
       ...(draft.type === 'thu' ? { incomeId: draft.incomeId || null, incomeDue: draft.incomeId ? draft.incomeDue || null : null, ...(incomeUnlinked ? { noIncomeMatch: true } : {}),
         ...(draft.incomeKindHint ? { incomeKindHint: draft.incomeKindHint } : {}), ...(draft.extra ? { extra: true } : {}) } : {}),
     };
@@ -1764,6 +1766,7 @@ function renderMulti(ctx, box, { list, raw, input, onClose, onSaved }) {
             type: d.type, amount: d.amount, categoryId: d.categoryId, note: d.note, date: d.date, time: d.time, accountId: d.accountId, sourceId: d.accountId,
             forWho: d.forWho, necessity: d.necessity, place: d.place, tags: d.tags, auto: d.auto, input: input || 'text', raw,
             goalId: d.goalId || null, recurringId: d.recurringId || null, spreadMonths: d.type === 'chi' && d.spreadMonths > 1 ? d.spreadMonths : null,
+            ...(d.type === 'chi' && d.categoryId === 'an-uong' && d.with ? { with: d.with } : {}),
           }, { guessed: x.meta.guessed }));
         } catch (e) { console.warn(e); }
       }
