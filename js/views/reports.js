@@ -48,7 +48,15 @@ export function render(root, ctx) {
     const realNow = new Date();
     const today = ymd(realNow);
     const anchor = state.offset ? shiftAnchor(state.kind, realNow, state.offset) : realNow;
-    const R = periodRange(state.kind, anchor);
+    let R = periodRange(state.kind, anchor);
+    // PAYCYCLE_YCPT §3: kỳ "Tháng" theo kỳ lương khi bật (nhãn "Kỳ lương 5/1–4/2")
+    if (state.kind === 'month' && typeof store.payCycleDay === 'function' && store.payCycleDay()) {
+      const k0 = store.periodKeyOf(today);
+      const [y, m] = k0.split('-').map(Number);
+      const key = (i) => { const d = new Date(y, m - 1 + i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+      const cur = store.budgetPeriod(key(state.offset)), prv = store.budgetPeriod(key(state.offset - 1));
+      R = { kind: 'month', from: cur.from, to: cur.to, label: cur.label, prevFrom: prv.from, prevTo: prv.to, prevLabel: 'kỳ lương trước', months: 1, payday: cur.payday };
+    }
     const now = R.to < today ? new Date(toDate(R.to).setHours(21)) : realNow; // kỳ đã qua → "bây giờ" là cuối kỳ
     return { R, now, today, realNow };
   }
@@ -68,7 +76,7 @@ export function render(root, ctx) {
     if (!covers(all, R.prevFrom)) { prev.expense = 0; prev.income = 0; }
     const isCurrent = today >= R.from && today <= R.to;
 
-    let html = headHTML(true) + navHTML(R);
+    let html = headHTML(true) + navHTML(R) + learnHTML();
     if (!cur.count) {
       html += heroHTML(cur, prev, R, null);
       html += `<div class="card rp-empty-period"><div class="empty"><div class="empty__art" aria-hidden="true">🗓️</div>
@@ -157,6 +165,15 @@ export function render(root, ctx) {
         ${withShare ? `<button class="icon-btn" data-share aria-label="Chia sẻ báo cáo">${ui.icon('share', 20)}</button>` : ''}</header>
       <div class="segmented rp-seg" role="group" aria-label="Chọn kỳ báo cáo">${segs}
         <button data-more aria-pressed="${more}" aria-label="Kỳ khác">${more ? esc(state.kind.replace('m', 'T')) : '···'}</button></div>`;
+  }
+  /** PAYCYCLE_YCPT §5: dòng nhẹ "đang học thói quen" (60 ngày đầu / tới khi đủ 2 kỳ trọn). */
+  function learnHTML() {
+    if (typeof store.habitStatus !== 'function') return '';
+    let hs; try { hs = store.habitStatus(); } catch { return ''; }
+    if (!hs.learning) return '';
+    const pct = Math.max(4, Math.min(100, Math.round((hs.day / hs.total) * 100)));
+    return `<div class="rp-learn" role="status"><span class="rp-learn__t">🌱 Kipi đang học thói quen chi tiêu của bạn · ngày ${hs.day}/${hs.total}</span>
+      <span class="rp-learn__bar" aria-hidden="true"><span style="width:${pct}%"></span></span></div>`;
   }
   function navHTML(R) {
     return `<div class="rp-nav">

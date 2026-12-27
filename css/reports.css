@@ -436,3 +436,8 @@
 .rp-fc__scentab thead th { color: var(--ink-3); border-top: 0; }
 .rp-fc__scentab th[scope="row"], .rp-fc__scentab thead th:first-child { text-align: left; color: var(--ink); }
 .rp-fc__scentab th small { display: block; color: var(--ink-3); }
+/* Giai đoạn học thói quen (PAYCYCLE_YCPT §5): 1 dòng nhẹ dưới thanh chọn kỳ */
+.rp-learn { display: grid; gap: 6px; margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--surface-tint); }
+.rp-learn__t { font-size: var(--fs-sm); color: var(--ink-2); }
+.rp-learn__bar { height: 4px; border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
+.rp-learn__bar span { display: block; height: 100%; border-radius: inherit; background: var(--primary); }

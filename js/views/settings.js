@@ -58,6 +58,13 @@ export function render(root, ctx) {
     const mode = CAPTURE_MODES.find((m) => m.id === (s.captureMode || 'can-bang')) || CAPTURE_MODES[1];
     const rem = { daysBefore: 2, backupEveryDays: 30, ...(s.reminders || {}) };
     const theme = s.theme || 'auto';
+    // PAYCYCLE_YCPT §3, §5
+    const mp = safe(() => store.mainPayday(), null);
+    const pd = safe(() => store.payCycleDay(), 0);
+    const kyNow = pd ? safe(() => store.currentPeriod(), null) : null;
+    const tf = s.trackFrom || null;
+    const dmy = (d) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}/${d.slice(0, 4)}`;
+    const nTrial = tf ? safe(() => store.trialTransactions().length, 0) : 0;
     const repOn = [['daily', 'Ngày'], ['weekly', 'Tuần'], ['monthly', 'Tháng']].filter(([k]) => r[k]).map(([, t]) => t);
     const storage = safe(() => D.storageInfo(), { bytes: 0, pct: 0 });
     const stPct = Math.round(Number(storage.pct) || 0); // store trả % (0–100)
@@ -139,6 +146,8 @@ export function render(root, ctx) {
         <h2 class="section-title">Dữ liệu</h2>
         <div class="card card--flush set-group">
           ${demoOn ? row({ act: 'exit-demo', ic: '🧪', iconBg: 'accent-50', title: 'Thoát dữ liệu mẫu', sub: 'Quay lại dữ liệu thật của bạn', chevron: false }) : ''}
+          ${row({ act: 'paycycle', ic: '🗓️', iconBg: 'b3-50', title: 'Tháng chi tiêu', sub: pd ? `Từ ngày nhận lương (ngày ${pd})${kyNow ? ` · ${esc(kyNow.label.replace('Kỳ lương ', 'kỳ '))}` : ''}` : `Theo tháng dương lịch${mp && mp.day > 1 ? ` · lương về ngày ${mp.day}` : ''}` })}
+          ${row({ act: 'track', ic: '🌱', iconBg: 'b1-50', title: 'Bắt đầu theo dõi chính thức', sub: tf ? `Từ ${dmy(tf)}${nTrial ? ` · ${nTrial} khoản chạy thử ${s.includeTrial ? 'đang tính vào thói quen' : 'không tính vào thói quen'}` : ''}` : 'Chưa đặt · mọi dữ liệu đều dùng để học thói quen' })}
           ${row({ act: 'export', ic: icon('download', 20), iconBg: 'b2-50', title: 'Sao lưu', sub: lastBackup ? `Lần gần nhất ${lastBackup}` : 'Tải về file dữ liệu (.json)', chevron: false })}
           ${row({ act: 'import', ic: icon('upload', 20), iconBg: 'b7-50', title: 'Khôi phục', sub: 'Mở file sao lưu đã tải trước đó', chevron: false })}
           ${row({ act: 'go', extra: ' data-to="data"', ic: '📄', iconBg: 'b8-50', title: 'Nhập & xuất file', sub: 'Xuất Excel (CSV), nhập sao kê ngân hàng' })}
@@ -301,6 +310,68 @@ export function render(root, ctx) {
     });
   }
 
+  // ------------------------------------------------ kỳ lương, ngày theo dõi chính thức (PAYCYCLE_YCPT §3, §5)
+  function payCycleSheet() {
+    const mp = store.mainPayday?.();
+    const ok = mp && mp.day > 1;
+    const ky = ok ? store.budgetPeriod(store.todayStr().slice(0, 7), { payday: mp.day }) : null;
+    pickSheet({
+      title: 'Tháng chi tiêu',
+      intro: ok ? 'Ngân sách tháng, mức mỗi ngày, ngân sách theo khoản và báo cáo "Tháng" tính theo kỳ bạn chọn.' : 'Cần một nguồn lương có ngày nhận cố định (Hồ sơ → Thu nhập) để tính theo kỳ lương.',
+      options: [
+        { id: 'payday', name: ok ? `Từ ngày nhận lương (ngày ${mp.day})` : 'Từ ngày nhận lương', desc: ok ? `Ví dụ kỳ ${ky.label.replace('Kỳ lương ', '')}. Ngày lương rơi vào cuối tuần, ngày lễ vẫn tính theo ngày đã khai.` : 'Chưa có lương ngày cố định' },
+        { id: 'calendar', name: 'Theo tháng dương lịch', desc: 'Từ ngày 1 tới cuối tháng' },
+      ],
+      value: store.payCycleDay?.() ? 'payday' : 'calendar',
+      onPick: (v) => {
+        if (v === 'payday' && !ok) { ui.toast('Thêm lương có ngày nhận cố định ở Hồ sơ → Thu nhập trước nhé', { type: 'err' }); return; }
+        store.setPayCycle(v); ui.toast(v === 'payday' ? `Tháng chi tiêu tính từ ngày ${mp.day}` : 'Tháng chi tiêu theo dương lịch', { type: 'ok' });
+      },
+    });
+  }
+  function trackSheet() {
+    const s = store.settings();
+    const now = new Date();
+    const def = s.trackFrom || store.todayStr(new Date(now.getFullYear(), now.getMonth() + 1, 1));
+    let incl = !!s.includeTrial;
+    const sh = ui.sheet({ title: 'Bắt đầu theo dõi chính thức', content: `<form class="set-track" novalidate>
+      <p class="hint set-pick__intro">Dữ liệu trước ngày này là <b>chạy thử</b>: vẫn lưu, vẫn có trong lịch sử và ngân sách kỳ đó, nhưng không dùng để học thói quen, gợi ý hạn mức và chuỗi ngày.</p>
+      <div class="field"><label for="set-tf">Từ ngày</label><input id="set-tf" class="input" type="date" value="${esc(def)}"></div>
+      <div class="row set-row set-track__sw"><span class="row__main"><span class="row__title">Tính cả dữ liệu chạy thử</span><span class="row__sub">Bật nếu muốn Kipi học cả các khoản trước ngày này</span></span>${switchHTML('incl', incl, 'Tính cả dữ liệu chạy thử')}</div>
+      <div class="sheet__actions"><button type="submit" class="btn btn--primary btn--block">Lưu</button>
+        ${s.trackFrom ? '<button type="button" class="btn btn--ghost btn--block" data-tf-clear>Bỏ ngày theo dõi chính thức</button>' : ''}</div></form>` });
+    const f = sh.body.querySelector('form');
+    f.querySelector('[data-switch="incl"]').addEventListener('click', (e) => { incl = !incl; e.currentTarget.setAttribute('aria-checked', String(incl)); e.currentTarget.classList.toggle('is-on', incl); });
+    f.querySelector('[data-tf-clear]')?.addEventListener('click', () => { store.saveSettings({ trackFrom: null, includeTrial: false }); sh.close(); ui.toast('Đã bỏ ngày theo dõi chính thức'); });
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = f.querySelector('#set-tf').value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { ui.toast('Chọn ngày nhé', { type: 'err' }); return; }
+      store.saveSettings({ trackFrom: v, includeTrial: incl });
+      sh.close();
+      const n = store.trialTransactions().length;
+      ui.toast('Đã lưu ngày theo dõi chính thức', { type: 'ok' });
+      if (n) setTimeout(() => askDeleteTrial(n, v), 250);
+    });
+  }
+  /** Hỏi xoá dữ liệu chạy thử: bước 1 tải file sao lưu, bước 2 xác nhận (nút đỏ). */
+  function askDeleteTrial(n, v) {
+    const d = `${Number(v.slice(8, 10))}/${Number(v.slice(5, 7))}/${v.slice(0, 4)}`;
+    const sh = ui.sheet({ title: 'Xoá dữ liệu chạy thử?', content: `<div class="set-track">
+      <p class="hint set-pick__intro">Có <b>${n} khoản</b> trước ngày ${d}. Giữ lại cũng được: chúng không ảnh hưởng thói quen. Muốn xoá thì Kipi tải file sao lưu trước.</p>
+      <div class="sheet__actions"><button type="button" class="btn btn--soft btn--block" data-trial-del>Tải file sao lưu rồi xoá</button>
+        <button type="button" class="btn btn--ghost btn--block" data-trial-keep>Giữ lại</button></div></div>` });
+    sh.body.querySelector('[data-trial-keep]').addEventListener('click', () => sh.close());
+    sh.body.querySelector('[data-trial-del]').addEventListener('click', async () => {
+      sh.close();
+      exportData();
+      const ok = await ui.confirm({ title: `Xoá ${n} khoản chạy thử?`, message: `Đã tải file sao lưu. Các khoản trước ngày ${d} sẽ bị xoá khỏi máy này, khôi phục được từ file vừa tải.`, okText: `Xoá ${n} khoản`, cancelText: 'Giữ lại', danger: true });
+      if (!ok) return;
+      const k = store.deleteTrialData();
+      ui.toast(`Đã xoá ${k} khoản chạy thử`, { type: 'ok' });
+    });
+  }
+
   async function resetData() {
     const ok1 = await ui.confirm({ title: 'Xoá toàn bộ dữ liệu?', message: 'Mọi khoản thu chi, công thức và cài đặt sẽ bị xoá khỏi máy này. Bạn nên sao lưu trước.', okText: 'Tiếp tục', danger: true });
     if (!ok1) return;
@@ -334,6 +405,8 @@ export function render(root, ctx) {
       case 'exit-demo': try { store.exitDemo(); ui.toast('Đã thoát dữ liệu mẫu'); navigate(store.settings().onboarded ? 'home' : 'onboarding'); } catch (err) { console.warn(err); } break;
       case 'lock': lockSheet(); break;
       case 'export': exportData(); break;
+      case 'paycycle': payCycleSheet(); break;
+      case 'track': trackSheet(); break;
       case 'import': root.querySelector('[data-file]').click(); break;
       case 'reset': resetData(); break;
       default:
