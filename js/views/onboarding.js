@@ -322,7 +322,7 @@ export function render(root, ctx) {
       if (!st.customMeta[tid]) st.customMeta[tid] = { name: baseName(r.name) || 'Khoản', icon: r.icon || store.category(r.categoryId)?.icon || '📌', categoryId: r.categoryId || 'khac-chi' };
     }
     const gName = COMMON_FIXED.find((c) => c.id === tid)?.name || st.customMeta[tid].name;
-    st.fixed.push({ key: newKey('f'), templateId: tid, recId: r.id, name: isAutoName(r.name, gName) ? '' : r.name, forWho: r.forWho ?? null, amount: n0(r.amount), ...pickSchedule(r),
+    st.fixed.push({ key: newKey('f'), templateId: tid, recId: r.id, name: isAutoName(r.name, gName) ? '' : r.name, forWho: r.forWho ?? null, amount: n0(r.amount), ...pickSchedule(r), livingMode: r.livingMode || (tid === 'sinh-hoat-phi' ? 'transfer' : null),
       accountId: r.accountId || null, remindDaysBefore: r.remindDaysBefore ?? null, type: 'chi', active: true });
   });
   const g1 = D.goals({ status: 'active' })[0];
@@ -429,7 +429,7 @@ export function render(root, ctx) {
         bindOpenInc(el);
         setFootSum(incFootText());
       },
-      next: (el) => { if (st.openInc && !tryClose(el)) return false; st.openInc = null; saveIncomes(); return true; },
+      next: (el) => { if (st.openInc && !tryClose(el)) return false; st.openInc = null; saveIncomes(); autoPayCycle(); return true; },
       focus: '[data-iamt]',
     }),
 
@@ -1074,6 +1074,15 @@ export function render(root, ctx) {
     r.id = saved?.id || r.id;
     return saved || r;
   }
+  /** PAYCYCLE_YCPT §3: lương chính có ngày cố định → tháng chi tiêu tính từ ngày lương (mặc định bật, đổi ở Cài đặt → Dữ liệu). */
+  function autoPayCycle() {
+    try {
+      if (typeof store.mainPayday !== 'function' || store.meta().payCycleChosen) return;
+      const mp = store.mainPayday();
+      const want = mp && mp.day > 1 ? 'payday' : 'calendar';
+      if (store.settings().payCycle !== want) store.saveSettings({ payCycle: want });
+    } catch (e) { console.warn('payCycle', e); }
+  }
   function saveIncomes() {
     for (const id of st.removedInc) { try { D.deleteIncome(id); } catch (e) { console.warn(e); } }
     for (const id of st.removedAsset) { try { const linked = D.incomes({ active: null }).filter((y) => y.linkedAssetId === id); D.deleteAsset(id); if (typeof store.syncAssetIncome !== 'function') linked.forEach((y) => D.deleteIncome(y.id)); } catch (e) { console.warn(e); } }
@@ -1097,9 +1106,10 @@ export function render(root, ctx) {
   const rowsOf = (tid) => st.fixed.filter((r) => r.templateId === tid);
   const groupIds = () => [...new Set(st.fixed.map((r) => r.templateId))].filter((t) => tMeta(t));
   const rowByKey = (k) => st.fixed.find((r) => r.key === k) || null;
-  const pm = (r) => sched.perMonth({ ...r, active: true });
+  const pm = (r) => (r.livingMode === 'budget' ? 0 : sched.perMonth({ ...r, active: true }));
   /** Tên hiển thị của dòng: tên riêng, hoặc "{Nhóm} {i}" khi nhóm nhiều dòng (3.3 saveFixed). */
   function fxName(r) {
+    if (r.livingMode === 'budget') return 'Sinh hoạt (ăn uống, đi chợ)';
     if (r.name) return r.name;
     const rows = rowsOf(r.templateId); const g = tMeta(r.templateId);
     return rows.length > 1 ? `${g.name} ${rows.indexOf(r) + 1}` : g.name;
@@ -1118,7 +1128,7 @@ export function render(root, ctx) {
     return `<li class="ob-fx__item${child ? ' ob-fx__child' : ''}"><div class="row ob-fx__row">
         <button type="button" class="ob-fx__tap" data-fx-open="${esc(r.key)}" aria-label="Sửa ${esc(nm)}: ${r.amount ? esc(money(r.amount)) : 'chưa có số tiền'}, ${esc(sched.label(r))}">
           ${child ? '' : `<span class="row__icon" aria-hidden="true">${esc(m.icon)}</span>`}
-          <span class="row__main"><span class="row__title">${esc(nm)}</span><span class="row__sub">${esc(sched.label(r))}${who && child ? ` · ${esc(who)}` : ''}</span></span>
+          <span class="row__main"><span class="row__title">${esc(nm)}</span><span class="row__sub">${r.livingMode === 'budget' ? 'Hạn mức mỗi tháng, không tính vào cố định' : esc(sched.label(r))}${who && child ? ` · ${esc(who)}` : ''}</span></span>
           <span class="row__end ob-fx__amt${r.amount ? '' : ' is-empty'}">${r.amount ? esc(moneyShort(r.amount)) : 'Chưa có số tiền'}</span>
         </button>
         <button type="button" class="icon-btn ob-fx__del" data-fx-del="${esc(r.key)}" aria-label="Bỏ ${esc(nm)}">${icon('close', 18)}</button>
@@ -1129,14 +1139,18 @@ export function render(root, ctx) {
     const mems = D.members(); const accs = D.accounts();
     const askN = multi && rows.length === 1 && !n0(r.amount) && !st.askedCount.has(r.templateId) && !r.recId;
     const rem = r.remindDaysBefore ?? (['bao-hiem', 'hoc-phi'].includes(r.templateId) ? 7 : store.settings().reminders?.daysBefore ?? 2);
+    // PAYCYCLE_YCPT §2: sinh hoạt phí → hỏi 1 câu: chuyển cho người khác (cố định) hay ngân sách sinh hoạt của nhà mình (hạn mức ăn uống, đi chợ)
+    if (m.askLiving && !r.livingMode) return livingAskHTML(r, m);
+    if (m.askLiving && r.livingMode === 'budget') return livingBudgetHTML(r, m);
     return `<li class="ob-fx__item is-open" data-fx="${esc(r.key)}">
       <div class="ob-fx__head"><span class="row__icon" aria-hidden="true">${esc(m.icon)}</span><span class="ob-fx__name">${esc(fxName(r))}</span>
         ${m.custom ? `<button type="button" class="btn btn--ghost btn--sm" data-fx-edit="${esc(r.templateId)}">Đổi tên</button>` : ''}
         <button type="button" class="icon-btn ob-fx__del" data-fx-del="${esc(r.key)}" aria-label="Bỏ ${esc(fxName(r))}">${icon('trash', 18)}</button></div>
       ${askN ? `<div class="ob-fx-count" role="group" aria-label="Số hợp đồng"><p class="field-label">Nhà mình có mấy hợp đồng?</p>
         <div class="chips">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="chip chip--sm" data-fx-count="${n}">${n === 5 ? '5+' : n}</button>`).join('')}</div></div>` : ''}
-      ${multi ? `<label class="field-label" for="fx-nm-${esc(r.key)}">Tên / ghi chú</label>
-        <input id="fx-nm-${esc(r.key)}" class="input" data-fname maxlength="60" placeholder="${esc(NAME_HINT[r.templateId] || `VD: ${m.name} của ai, ở đâu`)}" value="${esc(r.name || '')}" autocomplete="off">
+      ${multi ? `<label class="field-label" for="fx-nm-${esc(r.key)}">${m.recipients ? 'Người nhận' : 'Tên / ghi chú'}</label>
+        ${m.recipients ? `<div class="chips ob-fx-rcp" data-frcp role="group" aria-label="Người nhận">${m.recipients.map((x) => `<button type="button" class="chip chip--sm" data-rcp="${esc(x)}" aria-pressed="${r.name === `${m.name} – ${x}`}">${esc(x)}</button>`).join('')}</div>` : ''}
+        <input id="fx-nm-${esc(r.key)}" class="input" data-fname maxlength="60" placeholder="${esc(NAME_HINT[r.templateId] || (m.recipients ? `VD: ${m.name} – cho Uyên học ở Hà Nội` : `VD: ${m.name} của ai, ở đâu`))}" value="${esc(r.name || '')}" autocomplete="off">
         ${mems.length > 1 ? `<div class="chips ob-fx-who" data-fwho role="group" aria-label="Của ai">${[...mems.map((x) => ({ id: x.id, name: x.isSelf ? 'Tôi' : x.name })), { id: 'ca-nha', name: 'Cả nhà' }].map((w) => `<button type="button" class="chip chip--sm" data-w="${esc(w.id)}" aria-pressed="${r.forWho === w.id}">${esc(w.name)}</button>`).join('')}</div>` : ''}` : ''}
       <label class="field-label" for="fx-amt-${esc(r.key)}">Số tiền mỗi lần đóng</label>
       <span class="pf-money ob-fx__money"><input id="fx-amt-${esc(r.key)}" class="input num" data-famt inputmode="numeric" placeholder="Bỏ trống nếu chưa rõ" value="${r.amount ? fmtMoneyInput(r.amount) : ''}"><span>đ</span></span>
@@ -1149,6 +1163,28 @@ export function render(root, ctx) {
         <p class="field-label">Nhắc trước</p><div class="chips" data-frem role="group">${[0, 1, 3, 7, 14].map((d) => `<button type="button" class="chip chip--sm" data-rd="${d}" aria-pressed="${Number(rem) === d}">${d ? `${d} ngày` : 'Đúng ngày'}</button>`).join('')}</div>
       </details>
       <div class="ob-fx__acts">${multi ? `<button type="button" class="btn btn--ghost btn--sm" data-fx-clone>${icon('plus', 16)} Thêm hợp đồng nữa</button>` : '<span></span>'}
+        <button type="button" class="btn btn--soft btn--sm ob-fx__done" data-fx-done>${icon('check', 18)} Xong</button></div>
+    </li>`;
+  }
+  function livingAskHTML(r, m) {
+    return `<li class="ob-fx__item is-open ob-fx-living" data-fx="${esc(r.key)}">
+      <div class="ob-fx__head"><span class="row__icon" aria-hidden="true">${esc(m.icon)}</span><span class="ob-fx__name">${esc(m.name)}</span>
+        <button type="button" class="icon-btn ob-fx__del" data-fx-del="${esc(r.key)}" aria-label="Bỏ ${esc(m.name)}">${icon('trash', 18)}</button></div>
+      <p class="ob-fx-living__q">Khoản sinh hoạt phí này là…</p>
+      <div class="ob-fx-living__opts">
+        <button type="button" class="ob-fx-living__opt" data-living="transfer"><b>Tiền chuyển cho người khác tiêu</b><small>Con học xa, gửi bố mẹ, vợ/chồng giữ quỹ nhà. Tính là khoản cố định, Kipi nhắc ngày chuyển.</small></button>
+        <button type="button" class="ob-fx-living__opt" data-living="budget"><b>Ngân sách chi tiêu sinh hoạt của nhà mình</b><small>Ăn uống, đi chợ hằng ngày. Kipi lưu thành hạn mức Ăn uống &amp; đi chợ, không trừ thêm vào cố định.</small></button>
+      </div>
+    </li>`;
+  }
+  function livingBudgetHTML(r, m) {
+    return `<li class="ob-fx__item is-open" data-fx="${esc(r.key)}">
+      <div class="ob-fx__head"><span class="row__icon" aria-hidden="true">🍚</span><span class="ob-fx__name">Sinh hoạt (ăn uống, đi chợ)</span>
+        <button type="button" class="icon-btn ob-fx__del" data-fx-del="${esc(r.key)}" aria-label="Bỏ ${esc(m.name)}">${icon('trash', 18)}</button></div>
+      <label class="field-label" for="fx-amt-${esc(r.key)}">Mỗi tháng nhà mình định tiêu</label>
+      <span class="pf-money ob-fx__money"><input id="fx-amt-${esc(r.key)}" class="input num" data-famt inputmode="numeric" placeholder="VD: 8.000.000" value="${r.amount ? fmtMoneyInput(r.amount) : ''}"><span>đ</span></span>
+      <p class="hint">Lưu thành hạn mức “Ăn uống &amp; đi chợ”, nằm trong phần chi linh hoạt. Không tính vào khoản cố định.</p>
+      <div class="ob-fx__acts"><button type="button" class="btn btn--ghost btn--sm" data-living="ask">Đổi lại</button>
         <button type="button" class="btn btn--soft btn--sm ob-fx__done" data-fx-done>${icon('check', 18)} Xong</button></div>
     </li>`;
   }
@@ -1232,7 +1268,15 @@ export function render(root, ctx) {
     fxPicker = null;
     const it = el.querySelector('[data-fx]'); if (!it) return;
     const r = rowByKey(it.dataset.fx); if (!r) return;
-    bindMoneyInput(it.querySelector('[data-famt]'), (n) => { r.amount = n; refreshFixedSummary(el); });
+    if (it.querySelector('[data-famt]')) bindMoneyInput(it.querySelector('[data-famt]'), (n) => { r.amount = n; refreshFixedSummary(el); });
+    it.querySelector('[data-frcp]')?.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-rcp]'); if (!b) return;
+      const g = tMeta(r.templateId); r.name = `${g.name} – ${b.dataset.rcp}`;
+      const inp = it.querySelector('[data-fname]'); if (inp) inp.value = r.name;
+      it.querySelector('.ob-fx__name').textContent = fxName(r);
+      it.querySelectorAll('[data-rcp]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    });
+    if (!it.querySelector('[data-fsched]')) return;
     fxPicker = mountSchedulePicker(it.querySelector('[data-fsched]'), r, { compact: true, type: 'chi', name: fxName(r), onChange: (s) => { Object.assign(r, s); refreshFixedSummary(el); } });
     it.querySelector('[data-fname]')?.addEventListener('input', (e) => { r.name = e.target.value.trim(); it.querySelector('.ob-fx__name').textContent = fxName(r); });
     it.querySelector('[data-fwho]')?.addEventListener('click', (e) => { const b = e.target.closest('[data-w]'); if (!b) return; r.forWho = b.dataset.w; it.querySelectorAll('[data-fwho] [data-w]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
@@ -1250,9 +1294,9 @@ export function render(root, ctx) {
   function readOpenFixed(el) {
     const it = el?.querySelector?.('[data-fx]'); if (!it) return;
     const r = rowByKey(it.dataset.fx); if (!r) return;
-    r.amount = parseMoney(it.querySelector('[data-famt]').value);
+    const fa = it.querySelector('[data-famt]'); if (fa) r.amount = parseMoney(fa.value);
     const nm = it.querySelector('[data-fname]'); if (nm) r.name = nm.value.trim();
-    if (fxPicker) Object.assign(r, fxPicker.get());
+    if (fxPicker && it.querySelector('[data-fsched]')) Object.assign(r, fxPicker.get());
     const sd = it.querySelector('[data-fstart]')?.value; const ed = it.querySelector('[data-fend]');
     if (sd) r.startDate = sd; if (ed) r.endDate = ed.value || null;
   }
@@ -1270,6 +1314,14 @@ export function render(root, ctx) {
     return c;
   }
   function onFixedClick(el, e) {
+    const lv = e.target.closest('[data-living]');
+    if (lv) {
+      readOpenFixed(el);
+      const r = rowByKey(el.querySelector('[data-fx]')?.dataset.fx); if (!r) return;
+      r.livingMode = lv.dataset.living === 'ask' ? null : lv.dataset.living;
+      st.openFixed = r.key; redrawFixed(el, r.key);
+      return;
+    }
     const del = e.target.closest('[data-fx-del]');
     if (del) {
       readOpenFixed(el);
@@ -1405,10 +1457,19 @@ export function render(root, ctx) {
     const rem = store.settings().reminders?.daysBefore ?? 2;
     for (const r of [...st.fixed]) {
       const c = tMeta(r.templateId); if (!c) continue;
+      // PAYCYCLE_YCPT §2: sinh hoạt phí = ngân sách sinh hoạt của nhà mình → hạn mức "Ăn uống & đi chợ", không tạo khoản cố định
+      if (r.livingMode === 'budget') {
+        if (r.recId) { const old = D.recurring(r.recId); if (old) { if (old.lastLoggedDue) D.saveRecurring({ ...old, active: false }); else D.deleteRecurring(r.recId); } r.recId = null; }
+        if (n0(r.amount) > 0) {
+          const cur = (store.budgets?.() || []).find((b) => b.scope === 'category' && b.refId === 'an-uong');
+          store.saveBudget({ ...(cur || {}), scope: 'category', refId: 'an-uong', categoryIds: ['an-uong', 'di-cho'], name: 'Sinh hoạt (ăn uống, đi chợ)', amount: n0(r.amount), period: 'month', rollover: false, auto: false });
+        }
+        continue;
+      }
       const prev = r.recId ? D.recurring(r.recId) : null;
       const saved = D.saveRecurring({
         ...(prev || {}), type: 'chi', templateId: r.templateId, name: fxName(r), kind: c.kind || 'bill', amount: n0(r.amount), amountVaries: !!c.amountVaries || !n0(r.amount), categoryId: c.categoryId,
-        ...(c.custom ? { icon: c.icon } : {}),
+        ...(c.custom ? { icon: c.icon } : {}), ...(c.askLiving ? { livingMode: 'transfer' } : {}),
         accountId: r.accountId || prev?.accountId || defAcc(), forWho: r.forWho ?? (['nha-cua', 'hoa-don'].includes(c.categoryId) ? 'ca-nha' : (prev?.forWho ?? null)), necessity: prev?.necessity || 'thiet-yeu',
         ...pickSchedule(r), remindDaysBefore: r.remindDaysBefore ?? prev?.remindDaysBefore ?? (['bao-hiem', 'hoc-phi'].includes(r.templateId) ? Math.max(7, rem) : rem),
         autoLog: prev?.autoLog || 'ask', lastLoggedDue: prev?.lastLoggedDue ?? null, skipped: prev?.skipped || [], usage: prev?.usage ?? null, usageAskedAt: prev?.usageAskedAt ?? null, active: true,

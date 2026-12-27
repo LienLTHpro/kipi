@@ -19,7 +19,7 @@
 - **Ngữ nghĩa, hỏi 1 câu khi chọn chip ở khởi tạo:** "Sinh hoạt phí này là…"
   1. **Tiền chuyển/để riêng cho người khác tiêu** (con học xa, bố mẹ, vợ/chồng giữ quỹ) → **khoản cố định** (Recurring, `livingMode: 'transfer'`): trừ vào cố định của kỳ, nhắc hạn, giao dịch gắn `recurringId` không trừ vào chi linh hoạt.
   2. **Ngân sách chi tiêu sinh hoạt của chính nhà mình** (ăn uống, đi chợ…) → **không tạo khoản cố định**; số tiền lưu thành **hạn mức theo khoản "Ăn uống & đi chợ"** (`budgets` scope category, `categoryIds: ['an-uong','di-cho']`). Nằm trong F, **không trừ thêm**.
-- Giao dịch hạng mục Sinh hoạt phí ghi tay (không gắn khoản cố định) là chi linh hoạt, rơi vào dòng "Khác".
+- Giao dịch hạng mục Sinh hoạt phí ghi tay mặc định đánh dấu *cố định* (như Nhà cửa, `CATEGORY_DEFAULTS`) nên không trừ vào chi linh hoạt; khớp khoản cố định khi cùng số tiền.
 
 ## 3. Chu kỳ lương (B)
 

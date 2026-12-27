@@ -40,11 +40,13 @@ function blank(store, over = {}) {
     usage: null, usageAskedAt: null, active: true, templateId: null, ...over };
 }
 
+/** Khoản gợi ý (COMMON_FIXED) của một khoản định kỳ (để lấy chip người nhận của Sinh hoạt phí). */
+const tplOf = (r) => COMMON_FIXED.find((c) => c.id === (r?.templateId || templateOf(r))) || null;
 /** Prefill theo khoản gợi ý (COMMON_FIXED). */
 export function prefillFromTemplate(store, tid) {
   const c = COMMON_FIXED.find((x) => x.id === tid); if (!c) return {};
   const rem = store.settings().reminders?.daysBefore ?? 2;
-  return { templateId: c.id, name: c.name, categoryId: c.categoryId, kind: c.kind || 'bill', amountVaries: !!c.amountVaries, ...defaultScheduleFor(c),
+  return { templateId: c.id, name: c.name, categoryId: c.categoryId, kind: c.kind || 'bill', amountVaries: !!c.amountVaries, ...defaultScheduleFor(c), ...(c.askLiving ? { livingMode: 'transfer' } : {}),
     remindDaysBefore: ['bao-hiem', 'hoc-phi'].includes(c.id) ? Math.max(7, rem) : rem };
 }
 
@@ -74,6 +76,7 @@ export function editRecurring(ctx, r0, prefill = null, { onSaved, insurance = fa
     f.innerHTML = `
       ${insurance ? '' : `<div class="segmented pf-seg" data-type><button type="button" data-v="chi" aria-pressed="true">Khoản chi</button><button type="button" data-v="thu" aria-pressed="false">Khoản thu</button></div>`}
       ${textField('r-name', isIns() ? 'Tên hợp đồng' : 'Tên', r.name, { placeholder: NAME_HINT[r.templateId] || (isIns() ? NAME_HINT['bao-hiem'] : 'VD: Học phí bé Na, Netflix'), max: 60 })}
+      ${tplOf(r)?.recipients ? chipGroup('rcp', tplOf(r).recipients.map((x) => ({ id: x, name: x })), (tplOf(r).recipients.find((x) => r.name === `${tplOf(r).name} – ${x}`) || null), { label: 'Người nhận' }) : ''}
       ${moneyField('r-amt', r.amountVaries ? 'Số tiền thường khoảng' : (isIns() ? 'Phí mỗi kỳ' : 'Số tiền mỗi kỳ'), r.amount)}
       <div class="row pf-switch-row"><span class="row__main"><span class="row__title">Số tiền thay đổi mỗi kỳ</span><span class="row__sub">Điện, nước: Kipi hỏi số tiền khi ghi</span></span>${switchHTML('amountVaries', r.amountVaries, 'Số tiền thay đổi mỗi kỳ')}</div>
       ${r.amountVaries ? `<div class="pf-2col">${moneyField('r-min', 'Thấp nhất', r.amountMin || 0)}${moneyField('r-max', 'Cao nhất', r.amountMax || 0)}</div>` : ''}
@@ -105,6 +108,7 @@ export function editRecurring(ctx, r0, prefill = null, { onSaved, insurance = fa
     if (r.amountVaries) { getMin = moneyIn(f, '#r-min'); getMax = moneyIn(f, '#r-max'); }
     if (isIns()) getCov = moneyIn(f, '#r-cov');
     picker = mountSchedulePicker(f.querySelector('[data-sched]'), r, { week: true, type: 'chi', name: r.name, keepStart: !isNew });
+    bindChips(f, 'rcp', (v) => { const t = tplOf(r); if (!t || !v) return; r.name = `${t.name} – ${v}`; const inp = f.querySelector('#r-name'); if (inp) inp.value = r.name; });
     bindChips(f, 'kind', (v) => { readText(); r.kind = v; drawForm(); });
     bindChips(f, 'cat', (v) => { r.categoryId = v; });
     bindChips(f, 'acc', (v) => { r.accountId = v; });

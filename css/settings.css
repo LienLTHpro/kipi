@@ -892,3 +892,16 @@ html.fx-lock, html.fx-lock body { overflow: hidden; }
 .ob-fx__item.is-open .pf-money .input { flex: 1; min-width: 0; width: 100%; }
 .ob-bamt { width: 100%; grid-column: 1 / -1; justify-self: stretch; }
 .ob-fx__item.is-open .pf-2col .input { width: 100%; min-width: 0; box-sizing: border-box; }
+
+/* Khởi tạo: sinh hoạt phí hỏi 1 câu, chip người nhận (PAYCYCLE_YCPT §2) */
+.ob-fx-living__q { margin: var(--sp-3) 0 var(--sp-2); font-size: var(--fs-md); color: var(--ink); }
+.ob-fx-living__opts { display: grid; gap: var(--sp-2); }
+.ob-fx-living__opt { display: grid; gap: 2px; width: 100%; min-height: 44px; padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); text-align: left; color: var(--ink); }
+.ob-fx-living__opt b { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.ob-fx-living__opt small { font-size: var(--fs-sm); line-height: 1.45; color: var(--ink-3); }
+.ob-fx-living__opt:active { background: var(--surface-2); }
+.ob-fx-rcp { margin-bottom: var(--sp-2); }
+/* Cài đặt → Dữ liệu: ngày theo dõi chính thức (PAYCYCLE_YCPT §5) */
+.set-track { display: grid; gap: var(--sp-3); }
+.set-track .set-pick__intro { margin: 0; }
+.set-track__sw { padding: 0; }
