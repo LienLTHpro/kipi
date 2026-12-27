@@ -12,7 +12,9 @@ import {
 } from './data/presets.js';
 import * as SCH from './schedule.js';
 import { moneyShort } from './format.js';
-import { forecast12 as forecast12A, homeTip as homeTipA, categoryBaseline as categoryBaselineA } from './analysis.js';
+import { forecast12 as forecast12A, homeTip as homeTipA, categoryBaseline as categoryBaselineA, emergencyMonths as emergencyMonthsA, goalProgress as goalProgressA,
+  tierOf as tierOfA, tierInfo as tierInfoA, praiseLines as praiseLinesA, pickPraise as pickPraiseA, streaksOf as streaksOfA, streakBadges as streakBadgesA, topRates as topRatesA } from './analysis.js';
+import { PRAISE_TIERS, COPY as PRAISE_COPY, fill as fillCopy } from './data/praise.js';
 
 // Tên app đổi Jingle → Kipi (2.3) nhưng GIỮ NGUYÊN mọi khóa 'jingle:*' (localStorage, sự kiện, UID lịch, trường app trong file sao lưu):
 // đổi khóa là máy người dùng đang dùng sẽ mất sổ cũ, file sao lưu/lịch cũ không khớp. Đây là khóa nội bộ, người dùng không thấy.
@@ -88,6 +90,8 @@ function defaultSettings() {
     payCycle: 'calendar', trackFrom: null, includeTrial: false,
     // FLEX_ENVELOPES_YCPT §4, §5, §7: mẫu chia phần linh hoạt (null = 'can-bang', chưa chọn), nhịp riêng từng khoản, khoản đang tắt, cảnh báo theo khoản
     flexPreset: null, envCadence: {}, envOff: [], envAlerts: true,
+    // SAVINGS_CELEBRATE_YCPT §4, §5: dòng động lực tiết kiệm trên Trang chủ, hiện số tiền trên thẻ khen khi chia sẻ
+    savingsNudge: true, shareAmount: true,
   };
 }
 function defaults() {
@@ -3271,6 +3275,199 @@ function checkLimitCore(tx, ym, amt) {
   return { bucketId: b.id, bucketName: b.name, limit, spentBefore, spentAfter, remaining: limit - spentAfter, over: spentAfter > limit, limits };
 }
 
+// ================================================================ Tổng kết kỳ ăn mừng tiết kiệm (docs/ba/SAVINGS_CELEBRATE_YCPT.md)
+const MIN_SAVE_DAYS = 7;          // kỳ đầu bắt đầu quá sát cuối kỳ (< 7 ngày) → không tổng kết
+const SPARSE_MIN_DAYS = 3;        // ghi < 3 ngày hoặc < 30% số ngày → không tổng kết (tránh "dư ảo" vì quên ghi)
+const SPARSE_MIN_SHARE = 0.3;
+const SAVE_SCAN = 24;             // bộ sưu tập: quét tối đa 24 kỳ gần nhất
+const celebrateMeta = () => (isObj(state.meta.celebrate) ? state.meta.celebrate : {});
+/** Đã để dành trong [from, to] (bỏ khoản góp từ phần dư kỳ trước: fromSurplus). */
+function savingDoneIn(from, to) {
+  return Math.round(state.transactions.filter((t) => isSaving(t) && !t.fromSurplus && t.date >= from && t.date <= to).reduce((s, t) => s + effectiveAmount(t), 0));
+}
+/**
+ * §1 Phần dư của kỳ ym (mặc định kỳ vừa kết thúc).
+ * → { ym, label, from, to, start, days, effDays, status: 'ok'|'running'|'trial'|'short'|'sparse'|'no-income', flexBudget, flexSpent, kept,
+ *     savingPlanned, savingDone, extraSaving, surplus, overBy, tier, activeDays, rows: [{ id, name, icon, budget, spent, diff }], best, overs }
+ */
+export function periodSavings(ym, { now = new Date(), rows: withRows = true } = {}) {
+  const today = todayStr(now);
+  ym = ym || ymAdd(periodKeyOf(today), -1);
+  const plan = budgetPlan(ym, { now });
+  const { from, to, days } = plan;
+  const since = habitSince();
+  const start = since && since > plan.start ? since : plan.start;
+  const out = { ym, label: plan.label, payday: plan.payday, from, to, start, days, effDays: 0, status: 'ok', flexBudget: 0, flexSpent: 0, kept: 0,
+    savingPlanned: 0, savingDone: 0, extraSaving: 0, surplus: 0, overBy: 0, tier: 0, activeDays: 0, rows: [], best: null, overs: [] };
+  if (to >= today) return { ...out, status: 'running' };
+  if (start > to) return { ...out, status: 'trial' };
+  const effDays = dayDiff(start, to) + 1;
+  out.effDays = effDays;
+  if (plan.status === 'no-income' || !(plan.flexMonth > 0)) return { ...out, status: 'no-income' };
+  if (effDays < MIN_SAVE_DAYS) return { ...out, status: 'short' };
+  const k = effDays / days;
+  out.flexBudget = Math.round((plan.flexMonth - plan.boost) * k) + plan.boost;
+  out.flexSpent = flexSpent({ from: start, to });
+  out.kept = out.flexBudget - out.flexSpent;
+  out.savingPlanned = Math.round(plan.saving.total * k);
+  out.savingDone = savingDoneIn(start, to);
+  out.extraSaving = Math.max(0, out.savingDone - out.savingPlanned);
+  // để dành thêm thường lấy từ phần chưa tiêu → không cộng hai lần
+  out.surplus = Math.round(out.kept >= 0 ? Math.max(out.kept, out.extraSaving) : Math.max(0, out.extraSaving + out.kept));
+  out.overBy = Math.max(0, -out.kept);
+  out.tier = tierOfA(out.surplus);
+  out.activeDays = new Set(state.transactions.filter((t) => !NON_FLOW.includes(t.type) && t.date >= start && t.date <= to).map((t) => t.date)).size;
+  if (out.activeDays < SPARSE_MIN_DAYS || out.activeDays < Math.ceil(effDays * SPARSE_MIN_SHARE)) out.status = 'sparse';
+  if (withRows) {
+    const cats = categoryPlan(ym, { now, plan });
+    const rows = cats.map((r) => ({ id: r.categoryId, name: r.name, icon: r.icon, categoryIds: r.categoryIds, budget: Math.max(0, Math.round(r.baseBudget * k) + (r.budget - r.baseBudget)), spent: 0 }));
+    const khac = rows.find((r) => r.id === 'khac') || rows[rows.length - 1];
+    for (const x of flexShares(start, to)) { const r = rows.find((y) => y.categoryIds.includes(x.categoryId)) || khac; if (r) r.spent += x.amount; }
+    out.rows = rows.map((r) => ({ id: r.id, name: r.name, icon: r.icon, budget: r.budget, spent: Math.round(r.spent), diff: r.budget - Math.round(r.spent) }))
+      .filter((r) => r.budget > 0 || r.spent > 0);
+    out.best = out.rows.filter((r) => r.id !== 'khac' && r.budget > 0 && r.diff >= 50000).sort((a, b) => b.diff - a.diff)[0] || null;
+    out.overs = out.rows.filter((r) => r.diff <= -10000).sort((a, b) => a.diff - b.diff).slice(0, 3).map((r) => ({ ...r, over: -r.diff }));
+  }
+  return out;
+}
+/** Chuỗi kỳ dư liên tiếp kết thúc ở kỳ ym (kỳ không tính được thì bỏ qua). */
+function surplusStreakAt(ym, now) {
+  let n = 0;
+  for (let i = 0; i < SAVE_SCAN; i++) {
+    const s = periodSavings(ymAdd(ym, -i), { now, rows: false });
+    if (s.status === 'trial') break;
+    if (s.status !== 'ok') continue;      // kỳ không tính được (ghi thưa, quá ngắn, chưa có thu nhập): bỏ qua, không ngắt chuỗi
+    if (s.surplus > 0) n++; else break;
+  }
+  return n;
+}
+/** Lời khen của kỳ: đã chọn thì giữ nguyên câu; chưa thì chọn xoay vòng không lặp và lưu (meta.praise). → { tier, idx, line } */
+export function praiseFor(ym, tier, { rng = Math.random } = {}) {
+  const pr = isObj(state.meta.praise) ? state.meta.praise : { used: {}, picks: {} };
+  const used = { ...(pr.used || {}) }, picks = { ...(pr.picks || {}) };
+  const lines = praiseLinesA(tier);
+  const cur = picks[ym];
+  if (cur && cur.tier === tier && lines[cur.idx]) return { tier, idx: cur.idx, line: lines[cur.idx] };
+  const r = pickPraiseA(tier, used[tier] || [], rng);
+  used[tier] = r.used; picks[ym] = { tier, idx: r.idx };
+  const keys = Object.keys(picks).sort();
+  if (keys.length > 36) keys.slice(0, keys.length - 36).forEach((x) => delete picks[x]);
+  state.meta.praise = { used, picks };
+  persist();
+  return { tier, idx: r.idx, line: lines[r.idx] || '' };
+}
+/** §2 Tổng kết kỳ ym: phần dư + so kỳ trước + chuỗi + lời khen (chọn và lưu lần đầu). */
+export function savingsReview(ym, { now = new Date(), rng } = {}) {
+  const s = periodSavings(ym, { now });
+  const prev = periodSavings(ymAdd(s.ym, -1), { now, rows: false });
+  const prevOk = prev.status === 'ok';
+  const out = { ...s, prev: prevOk ? { ym: prev.ym, surplus: prev.surplus, label: prev.label } : null, delta: prevOk ? s.surplus - prev.surplus : null,
+    streak: s.status === 'ok' && s.surplus > 0 ? surplusStreakAt(s.ym, now) : 0, tierInfo: tierInfoA(s.tier), praise: null };
+  if (s.status === 'ok') out.praise = praiseFor(s.ym, s.tier, { rng });
+  return out;
+}
+/** §2 Kỳ cần tự mở màn Tổng kết: kỳ ngay trước kỳ hiện tại, tính được (ok), chưa xem. → ym | null */
+export function pendingCelebration(now = new Date()) {
+  if (!state.settings.onboarded) return null;
+  const ym = ymAdd(periodKeyOf(todayStr(now)), -1);
+  if (celebrateMeta().seen?.[ym]) return null;
+  return periodSavings(ym, { now, rows: false }).status === 'ok' ? ym : null;
+}
+export function markCelebrationSeen(ym) {
+  if (!ym) return;
+  const c = celebrateMeta();
+  state.meta.celebrate = { ...c, seen: { ...(c.seen || {}), [ym]: new Date().toISOString() } };
+  persist();
+}
+/** §4 Bộ sưu tập: 8 huy hiệu bậc (số lần đạt, kỳ gần nhất) + huy hiệu chuỗi (chuỗi dài nhất). */
+export function badgeCollection(now = new Date()) {
+  const cur = periodKeyOf(todayStr(now));
+  const first = [habitSince(), budgetStartOf(), oldestTxDate()].filter(Boolean).sort().pop() || null;
+  const tiers = PRAISE_TIERS.map((t) => ({ tier: t.tier, emoji: t.emoji, badge: t.badge, range: t.range, min: t.min, count: 0, lastYm: null, got: false }));
+  const flags = [];
+  let periods = 0;
+  if (first) {
+    let k = periodKeyOf(first);
+    const lo = ymAdd(cur, -SAVE_SCAN);
+    if (k < lo) k = lo;
+    for (; k < cur; k = ymAdd(k, 1)) {
+      const s = periodSavings(k, { now, rows: false });
+      if (s.status !== 'ok') { flags.push(null); continue; }
+      periods++;
+      flags.push(s.surplus > 0);
+      const t = tiers.find((x) => x.tier === s.tier);
+      if (t) { t.count++; t.lastYm = k; t.got = true; }
+    }
+  }
+  const st = streaksOfA(flags);
+  return { tiers, streak: st, streaks: streakBadgesA(st.best), periods };
+}
+/** §4 Dự báo phần dư cuối kỳ hiện tại theo nhịp tiêu từ ngày bắt đầu. → { ym, surplus (làm tròn 100k), tier, info, dismissed } | null */
+export function savingsForecast(now = new Date()) {
+  const today = todayStr(now), ym = periodKeyOf(today);
+  const plan = budgetPlan(ym, { now });
+  if (plan.status === 'no-income' || !(plan.flexMonth > 0)) return null;
+  const since = habitSince();
+  const start = since && since > plan.start ? since : plan.start;
+  if (today < start || today > plan.to) return null;
+  const effDays = dayDiff(start, plan.to) + 1, elapsed = dayDiff(start, today) + 1, left = dayDiff(today, plan.to);
+  if (effDays < MIN_SAVE_DAYS || elapsed < 3 || left < 2) return null;
+  const active = new Set(state.transactions.filter((t) => !NON_FLOW.includes(t.type) && t.date >= start && t.date <= today).map((t) => t.date)).size;
+  if (active < 2) return null;
+  const budget = Math.round((plan.flexMonth - plan.boost) * effDays / plan.days) + plan.boost;
+  const spent = flexSpent({ from: start, to: today });
+  const proj = Math.round(budget - (spent / elapsed) * effDays);
+  const surplus = Math.round(proj / 100000) * 100000;
+  if (!(surplus > 0)) return null;
+  const tier = tierOfA(surplus);
+  return { ym, surplus, tier, info: tierInfoA(tier), dismissed: !!celebrateMeta().nudgeOff?.[ym] };
+}
+/** Ẩn dòng động lực trên Trang chủ tới hết kỳ ym. */
+export function dismissSavingsNudge(ym) {
+  const c = celebrateMeta();
+  state.meta.celebrate = { ...c, nudgeOff: { ...(c.nudgeOff || {}), [ym]: true } };
+  persist();
+}
+/**
+ * §3 "Khoản dư này đi đâu" theo thứ tự SAVINGS_PRAISE.md. market = dữ liệu latest.json (đã normalize) hoặc null.
+ * → { items: [{ key: 'emergency'|'goal'|'rates'|'long', icon, title, text, goalId?, amount?, href?, rates?, source?, asOf?, empty? }], disclaimer }
+ */
+export function surplusTargets(amount, { now = new Date(), market = null } = {}) {
+  const T = PRAISE_COPY.targets, items = [];
+  const v = Math.max(0, Math.round(Number(amount) || 0));
+  let emergencyOk = false;
+  const eg = goals({ status: 'active' }).find((g) => g.type === 'quy-du-phong' && Number(g.targetAmount) > 0);
+  if (eg) {
+    const need = Math.round(Number(eg.targetAmount) - goalSaved(eg.id));
+    if (need > 0) items.push({ key: 'emergency', icon: '🛟', title: fillCopy(T.emergencyGoalTitle, { name: eg.title || T.emergencyTitle }), text: fillCopy(T.emergencyGoalText, { need: moneyShort(need) }), goalId: eg.id, amount: Math.min(v, need) || v });
+    else emergencyOk = true;
+  } else {
+    let em = null; try { em = emergencyMonthsA({ store, now }); } catch { em = null; }
+    if (em && em.months < em.target) {
+      const vars = { months: String(Math.round(em.months * 10) / 10).replace('.', ','), target: em.target, amount: moneyShort(em.monthlyEssential * em.target) };
+      items.push({ key: 'emergency', icon: '🛟', title: T.emergencyTitle, text: fillCopy(em.months < 0.1 ? T.emergencyNone : T.emergencySome, vars), href: '#/goals?new=1&type=quy-du-phong' });
+    } else if (em) emergencyOk = true;
+  }
+  let gp = []; try { gp = goalProgressA({ store, now }); } catch { gp = []; }
+  for (const p of gp.filter((x) => x.goal.type !== 'quy-du-phong' && x.saved < Number(x.goal.targetAmount)).slice(0, 2)) {
+    const g = p.goal, need = Math.round(Number(g.targetAmount) - p.saved);
+    items.push({ key: 'goal', icon: g.icon || '🎯', title: fillCopy(T.goalTitle, { name: g.title || '' }),
+      text: fillCopy(T.goalText, { pct: Math.round(p.pct * 100) }) + (p.needMonthly ? fillCopy(T.goalNeed, { need: moneyShort(p.needMonthly) }) : ''), goalId: g.id, amount: Math.min(v, need) || v });
+  }
+  const rates = topRatesA(market, 3);
+  if (rates.length) items.push({ key: 'rates', icon: '🏦', title: T.ratesTitle, text: T.ratesText, rates: [...rates], source: rates.source, asOf: rates.asOf });
+  else items.push({ key: 'rates', icon: '🏦', title: T.ratesEmptyTitle, text: T.ratesEmpty, empty: true });
+  if (v >= 5e6 && emergencyOk) items.push({ key: 'long', icon: '📚', title: T.longTitle, text: T.longText });
+  return { items, disclaimer: T.disclaimer };
+}
+/** §3 Góp nhanh vào mục tiêu từ phần dư kỳ ym: giao dịch 'de-danh' gắn goalId, fromSurplus (kỳ sau không tính là để dành vượt). */
+export function contributeGoal(goalId, amount, { ym = null, date } = {}) {
+  const g = goal(goalId);
+  if (!g) throw new Error('Không tìm thấy mục tiêu');
+  return addTransaction({ type: 'de-danh', categoryId: 'tiet-kiem', amount: Math.round(Number(amount)), goalId, note: fillCopy(PRAISE_COPY.targets.goalTitle, { name: g.title || '' }),
+    fromSurplus: ym || true, input: 'celebrate', date: date || todayStr() }, { learn: false });
+}
+
 // ================================================================ Hệ thống
 export function storageInfo() {
   let chars = 0;
@@ -3397,5 +3594,7 @@ export const store = {
   trackFrom, habitSince, trialTransactions, deleteTrialData, habitStatus, habitProposal, applyHabitProposal,
   // khoản chi linh hoạt theo nhịp (FLEX_ENVELOPES_YCPT)
   flexPresets, setFlexPreset, envelopes, envelopeAlerts, markEnvAlert, saveEnvelope, setEnvelopeCadence, setEnvelopeEnabled, resetEnvelope,
+  // tổng kết kỳ ăn mừng tiết kiệm (SAVINGS_CELEBRATE_YCPT)
+  periodSavings, savingsReview, praiseFor, pendingCelebration, markCelebrationSeen, badgeCollection, savingsForecast, dismissSavingsNudge, surplusTargets, contributeGoal,
 };
 export default store;

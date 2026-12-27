@@ -18,6 +18,7 @@ import { moneyShort, monthLabel } from './format.js';
 import * as G from './goals.js';
 import * as PRESETS from './data/presets.js';
 import * as SCH from './schedule.js';
+import { PRAISE_TIERS, NO_SURPLUS_LINES, STREAK_BADGES, COPY as PRAISE_COPY } from './data/praise.js';
 
 // ---------------------------------------------------------------- Ngày tháng (chuỗi 'YYYY-MM-DD', giờ địa phương)
 const pad = (n) => String(n).padStart(2, '0');
@@ -1667,4 +1668,59 @@ export function homeTip({ store, now = new Date(), summary } = {}) {
   const tip = list[0] || null;
   if (tip && tip.action === undefined) delete tip.action;
   return tip;
+}
+
+// ---------------------------------------------------------------- Tổng kết kỳ ăn mừng tiết kiệm (docs/ba/SAVINGS_CELEBRATE_YCPT.md)
+/** Bậc dư tiền 1–8 theo SAVINGS_PRAISE.md (cận dưới thuộc bậc trên: đúng 1tr là bậc 2); dư ≤ 0 → 0. */
+export function tierOf(amount) {
+  const v = Math.round(Number(amount) || 0);
+  if (v <= 0) return 0;
+  const t = PRAISE_TIERS.find((x) => v >= x.min && v < x.max);
+  return t ? t.tier : PRAISE_TIERS[PRAISE_TIERS.length - 1].tier;
+}
+/** Thông tin bậc (emoji, tên huy hiệu, khoảng, câu khen) hoặc null. */
+export function tierInfo(tier) { return PRAISE_TIERS.find((x) => x.tier === Number(tier)) || null; }
+/** Câu của bậc (0 = tháng không dư). */
+export function praiseLines(tier) { return Number(tier) === 0 ? NO_SURPLUS_LINES : tierInfo(tier)?.lines || []; }
+/**
+ * Chọn 1 câu xoay vòng không lặp: ngẫu nhiên trong các câu CHƯA dùng của bậc; hết câu thì làm lại từ đầu nhưng
+ * không lặp câu vừa dùng. used = mảng chỉ số đã dùng (theo thứ tự). rng() ∈ [0,1).
+ * → { idx, used: mảng mới (đã gồm idx) }
+ */
+export function pickPraise(tier, used = [], rng = Math.random) {
+  const n = praiseLines(tier).length;
+  if (!n) return { idx: -1, used: [] };
+  let u = (Array.isArray(used) ? used : []).filter((i) => Number.isInteger(i) && i >= 0 && i < n);
+  const last = u[u.length - 1];
+  let free = [...Array(n).keys()].filter((i) => !u.includes(i));
+  if (!free.length) { u = []; free = [...Array(n).keys()].filter((i) => n === 1 || i !== last); }
+  const idx = free[Math.min(free.length - 1, Math.floor((Number(rng()) || 0) * free.length))];
+  return { idx, used: [...u, idx] };
+}
+/** Điền {so}: amountText (VD "2,4tr") hoặc COPY.hiddenAmount khi ẩn số tiền. */
+export function fillPraise(line, amountText) {
+  const hidden = PRAISE_COPY.hiddenAmount;
+  const out = String(line || '').replace(/\{so\}/g, amountText || hidden);
+  return out.startsWith(hidden) ? hidden.charAt(0).toUpperCase() + out.slice(1) : out;
+}
+/** Huy hiệu chuỗi đã đạt với chuỗi dài nhất best. */
+export function streakBadges(best = 0) { return STREAK_BADGES.map((b) => ({ ...b, got: best >= b.n })); }
+/** Chuỗi true liên tiếp dài nhất và chuỗi hiện tại (tính từ cuối mảng). flags theo thứ tự thời gian, null = kỳ không tính (bỏ qua, không ngắt). */
+export function streaksOf(flags = []) {
+  let best = 0, cur = 0;
+  for (const f of flags) { if (f == null) continue; cur = f ? cur + 1 : 0; best = Math.max(best, cur); }
+  return { best, current: cur };
+}
+/**
+ * Top lãi suất 12 tháng từ dữ liệu thị trường (đã normalize hoặc JSON thô latest.json). → [{ bank, rate, asOf, url }]
+ * kèm thuộc tính mảng: source { name, url }, asOf (ngày cập nhật chung). Không có bảng → [].
+ */
+export function topRates(market, n = 3) {
+  const ind = arr(market?.indicators).find((i) => i && i.id === 'lai-suat-12t');
+  const banks = arr(ind?.banks).filter((b) => b && b.bank && Number.isFinite(Number(b.term12)) && Number(b.term12) > 0 && Number(b.term12) < 20 && b.term12 !== null);
+  const out = banks.map((b) => ({ bank: String(b.bank).slice(0, 60), rate: Number(b.term12), asOf: b.asOf || ind.asOf || null, url: typeof b.url === 'string' && /^https?:\/\//.test(b.url) ? b.url : null }))
+    .sort((a, b) => b.rate - a.rate || a.bank.localeCompare(b.bank)).slice(0, Math.max(0, n));
+  out.source = ind?.source || null;
+  out.asOf = ind?.asOf || out.map((x) => x.asOf).filter(Boolean).sort().pop() || null;
+  return out;
 }
