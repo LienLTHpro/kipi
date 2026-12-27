@@ -8,12 +8,11 @@ import {
   TX_TYPES, isSaving, isRealIncome, isConsume, spreadMonthsOf, monthShare,
   COMMON_FIXED, INCOME_KINDS, OCCASIONAL_INCOME_KINDS, normalizeIncome, incomeKindOf,
   certaintyOf, defaultCertainty, isBaseIncomeOf, baseAmountOf, incomeBaseOf, expectedAmountOf, incomeEstimateOf,
-  flexOf, FLEX_SPLIT_VN,
+  flexOf, FLEX_ENVELOPES, FLEX_PRESETS, DEFAULT_FLEX_PRESET, envelopeOfCategory,
 } from './data/presets.js';
 import * as SCH from './schedule.js';
 import { moneyShort } from './format.js';
 import { forecast12 as forecast12A, homeTip as homeTipA, categoryBaseline as categoryBaselineA } from './analysis.js';
-import { suggestBudgets } from './goals.js';
 
 // Tên app đổi Jingle → Kipi (2.3) nhưng GIỮ NGUYÊN mọi khóa 'jingle:*' (localStorage, sự kiện, UID lịch, trường app trong file sao lưu):
 // đổi khóa là máy người dùng đang dùng sẽ mất sổ cũ, file sao lưu/lịch cũ không khớp. Đây là khóa nội bộ, người dùng không thấy.
@@ -87,6 +86,8 @@ function defaultSettings() {
     // PAYCYCLE_YCPT §3, §5: 'payday' = tháng chi tiêu tính từ ngày lương chính | 'calendar' = tháng dương lịch (mặc định của store;
     // khởi tạo bật 'payday' khi lương chính có ngày cố định). trackFrom = ngày theo dõi chính thức; includeTrial = tính cả dữ liệu chạy thử vào thói quen
     payCycle: 'calendar', trackFrom: null, includeTrial: false,
+    // FLEX_ENVELOPES_YCPT §4, §5, §7: mẫu chia phần linh hoạt (null = 'can-bang', chưa chọn), nhịp riêng từng khoản, khoản đang tắt, cảnh báo theo khoản
+    flexPreset: null, envCadence: {}, envOff: [], envAlerts: true,
   };
 }
 function defaults() {
@@ -258,6 +259,44 @@ function ensureShape(s) {
   migrateIncomeV2(st);
   migrateHomeBudget(st);
   migratePayCycle(st, o(s.settings));
+  migrateEnvelopes(st);
+  return st;
+}
+
+// ---------------------------------------------------------------- Migrate khoản chi linh hoạt chi tiết (FLEX_ENVELOPES_YCPT §3)
+const MIG_ENV = 'envelopes-1';
+/** Từ khóa mặc định cũ của 'an-uong' nay thuộc 'cafe'; 'nha-cua' → 'do-dung'. Chỉ gỡ khỏi bản đã lưu, MỘT lần. */
+const MOVED_KW = {
+  'an-uong': ['cà phê', 'cafe', 'cf', 'highland', 'highlands', 'phúc long', 'katinat', 'cộng cà phê', 'trà sữa', 'trà', 'sinh tố', 'nước uống', 'nước mía', 'trà chanh'],
+  'nha-cua': ['đồ gia dụng'],
+};
+const OLD_MERGED = [['an-uong', 'di-cho'], ['mua-sam', 'lam-dep']];
+/**
+ * Chạy MỘT lần: đổi tên "Ăn uống" → "Ăn ngoài" (nếu người dùng chưa tự đổi), gỡ từ khóa đã chuyển, thêm 3 hạng mục mới vào hũ của công thức
+ * tự tạo, bỏ hạn mức TỰ GỢI Ý (auto) dạng gộp cũ để mẫu chi tiết thay vào. Giao dịch giữ nguyên categoryId; hạn mức đặt tay giữ nguyên.
+ */
+function migrateEnvelopes(st) {
+  const s = st.settings;
+  if (!isObj(s.envCadence)) s.envCadence = {};
+  if (!Array.isArray(s.envOff)) s.envOff = [];
+  if (s.envAlerts !== false) s.envAlerts = true;
+  const migs = Array.isArray(st.meta.migrations) ? st.meta.migrations : [];
+  if (migs.includes(MIG_ENV)) return st;
+  const au = st.categories.find((c) => c.id === 'an-uong');
+  if (au && au.name === 'Ăn uống') au.name = 'Ăn ngoài';
+  for (const [id, list] of Object.entries(MOVED_KW)) {
+    const c = st.categories.find((x) => x.id === id);
+    if (c && Array.isArray(c.keywords)) c.keywords = c.keywords.filter((k) => !list.includes(k));
+  }
+  for (const f of st.formulas) {
+    if (!Array.isArray(f.buckets)) continue;
+    const all = new Set(f.buckets.flatMap((b) => b.categoryIds || []));
+    const put = (catId, near) => { if (all.has(catId)) return; const b = f.buckets.find((x) => (x.categoryIds || []).includes(near)); if (b) { b.categoryIds.push(catId); all.add(catId); } };
+    put('cafe', 'an-uong'); put('do-dung', 'di-cho'); put('linh-tinh', 'mua-sam');
+  }
+  st.budgets = st.budgets.filter((b) => !(b.scope === 'category' && b.auto && b.basis !== 'habit' && Array.isArray(b.categoryIds)
+    && OLD_MERGED.some((g) => g.length === b.categoryIds.length && g.every((x) => b.categoryIds.includes(x)))));
+  st.meta.migrations = [...migs, MIG_ENV];
   return st;
 }
 
@@ -2229,7 +2268,7 @@ export function saveBudget(b) {
 export function deleteBudget(id) { state.budgets = state.budgets.filter((b) => b.id !== id); persist(); }
 function budgetName(b) {
   if (b.scope === 'total') return 'Tổng chi tiêu';
-  if (b.scope === 'category') return category(b.refId)?.name || 'Hạng mục';
+  if (b.scope === 'category') return b.name || category(b.refId)?.name || 'Hạng mục';
   if (b.scope === 'member') return memberLabel(b.refId);
   if (b.scope === 'necessity') return NECESSITY.find((n) => n.id === b.refId)?.name || 'Mức cần thiết';
   if (b.scope === 'tag') return '#' + b.refId;
@@ -2609,82 +2648,289 @@ export function weekPlan(now = new Date()) {
   return { from, to, budget, spent, left: budget - spent, fixedDue };
 }
 
+// ================================================================ Khoản chi linh hoạt (FLEX_ENVELOPES_YCPT §3–§5)
+const CADS = ['day', 'week', 'month'];
+const isUserEnvBudget = (b) => b.scope === 'category' && (b.period || 'month') === 'month' && b.refId && b.refId !== 'tiet-kiem' && (Number(b.amount) > 0 || Number(b.pct) > 0);
+/** Mẫu đang dùng: 'ban-ron' | 'nau-nha' | 'can-bang' | 'habit' | null (chưa chọn → 'can-bang'). */
+function flexPresetId() { const v = state.settings.flexPreset; return v === 'habit' || FLEX_PRESETS.some((p) => p.id === v) ? v : null; }
+const presetPct = (id) => (FLEX_PRESETS.find((p) => p.id === id) || FLEX_PRESETS.find((p) => p.id === DEFAULT_FLEX_PRESET)).pct;
+const envOffSet = () => new Set(Array.isArray(state.settings.envOff) ? state.settings.envOff.filter((x) => x !== 'khac') : []);
+/** Nhịp của khoản id: cài đặt riêng → nhịp lưu cùng hạn mức → nhịp mặc định của khoản (hoặc của khoản chứa hạng mục) → 'month'. */
+function cadenceOf(id, b = null, categoryIds = null) {
+  const o = state.settings.envCadence?.[id];
+  if (CADS.includes(o)) return o;
+  if (b && CADS.includes(b.cadence)) return b.cadence;
+  const e = FLEX_ENVELOPES.find((x) => x.id === id);
+  const merged = categoryIds && categoryIds.length > 1 && (!e || categoryIds.some((c) => !e.categoryIds.includes(c)));
+  if (e && !merged) return e.cadence;
+  const ids = categoryIds && categoryIds.length ? categoryIds : [id];
+  const cs = ids.map((c) => envelopeOfCategory(c).cadence);
+  return cs.includes('week') || (cs.includes('day') && cs.length > 1) ? (cs.every((c) => c === 'day') ? 'day' : 'week') : cs[0] || 'month';
+}
+/** Danh sách mẫu (cho màn Chia tiền chi tiêu, khởi tạo). */
+export function flexPresets() { return FLEX_PRESETS.map((p) => ({ ...p, pct: { ...p.pct } })); }
+/** Chọn mẫu khởi điểm (chỉ đổi khoản chưa đặt tay). 'habit' = theo thói quen (cần habitStatus.ready). */
+export function setFlexPreset(id) {
+  if (id !== 'habit' && !FLEX_PRESETS.some((p) => p.id === id)) return null;
+  state.settings.flexPreset = id;
+  state.meta.flexPresetChosen = true;
+  persist();
+  return id;
+}
 /**
- * §3.4 / §5.1: ngân sách theo khoản tháng ym. Thứ tự: hạn mức người dùng đặt → trung bình 3 tháng (co cho vừa F) → mẫu FLEX_SPLIT_VN.
- * Phần còn lại vào dòng { categoryId: 'khac' }. Chuyển hạn mức trong tháng (budgetMoves[ym]) cộng/trừ vào budget.
- * → [{ categoryId, name, icon, categoryIds, budget, baseBudget, spent, left, pct (tỷ lệ spent/budget: 0,81 = 81%), perDayLeft, over, source: 'user'|'history'|'template', auto }]
+ * §3.4 / §5.1 + FLEX_ENVELOPES_YCPT: ngân sách theo khoản kỳ ym. Thứ tự: hạn mức người dùng đặt (số tiền hoặc % phần linh hoạt) →
+ * thói quen thực (mẫu 'habit', hoặc chưa chọn mẫu mà đã đủ 2 kỳ) → mẫu FLEX_PRESETS (settings.flexPreset, mặc định Cân bằng). Khoản tắt (envOff) dồn vào "Khác".
+ * Phần còn lại vào dòng { categoryId: 'khac' }. Chuyển hạn mức trong kỳ (budgetMoves[ym]) cộng/trừ vào budget.
+ * Bắt đầu giữa kỳ: periodBudget = phần của những ngày từ start (theo tỷ lệ ngày) + phần chuyển; left/pct/perDayLeft tính trên periodBudget.
+ * → [{ categoryId, name, icon, categoryIds, cadence, budget, baseBudget, periodBudget, spent, left, pct, perDayLeft, over, source: 'user'|'history'|'template', auto, mode: 'amount'|'pct', userPct }]
  */
 export function categoryPlan(ym, { now = new Date(), plan } = {}) {
   ym = ym || periodKeyOf(todayStr(now));
   plan = plan || budgetPlan(ym, { now });
   const F = plan.flexMonth;
   const to = plan.to || monthEndOf(ym);
-  const userB = state.budgets.filter((b) => b.scope === 'category' && (b.period || 'month') === 'month' && b.refId && b.refId !== 'tiet-kiem' && Number(b.amount) > 0);
+  const off = envOffSet();
+  const userB = state.budgets.filter((b) => isUserEnvBudget(b) && !off.has(b.refId));
   if (F <= 0 && !userB.length) return [];
   const used = new Set();
   const rows = [];
   for (const b of userB) {
     const c = category(b.refId);
-    const ids = Array.isArray(b.categoryIds) && b.categoryIds.length ? b.categoryIds : [b.refId];
+    const tpl = FLEX_ENVELOPES.find((e) => e.id === b.refId);
+    const ids = Array.isArray(b.categoryIds) && b.categoryIds.length ? b.categoryIds : tpl ? [...tpl.categoryIds] : [b.refId];
     ids.forEach((id) => used.add(id));
-    rows.push({ categoryId: b.refId, name: b.name || c?.name || 'Hạng mục', icon: b.icon || c?.icon || '📦', categoryIds: ids, base: Math.round(Number(b.amount)), source: 'user', auto: !!b.auto });
+    const byPct = Number(b.pct) > 0;
+    rows.push({ categoryId: b.refId, name: b.name || tpl?.name || c?.name || 'Hạng mục', icon: b.icon || tpl?.icon || c?.icon || '📦', categoryIds: ids,
+      base: byPct ? Math.round((Math.max(0, F) * Number(b.pct)) / 100) : Math.round(Number(b.amount)), source: 'user', auto: !!b.auto,
+      mode: byPct ? 'pct' : 'amount', userPct: byPct ? Number(b.pct) : null, cadence: cadenceOf(b.refId, b, ids), custom: !!b.custom });
   }
   let R = Math.max(0, F - rows.reduce((s, r) => s + r.base, 0));
   let restSource = 'template';
+  const pid = flexPresetId();
   // PAYCYCLE_YCPT §5: chỉ dùng thói quen thực khi đã đủ 2 kỳ trọn (giai đoạn học); bỏ dữ liệu chạy thử trước trackFrom
-  const bl = habitStatus(now).ready ? categoryBaselineA({ store, now: toDate(ym + '-01'), months: 3, since: habitSince() }) : { enough: false, byCategory: {} };
+  const wantHabit = pid === 'habit' || pid == null;
+  const bl = wantHabit && habitStatus(now).ready ? categoryBaselineA({ store, now: toDate(ym + '-01'), months: 3, since: habitSince() }) : { enough: false, byCategory: {} };
   if (bl.enough) {
     restSource = 'history';
-    const list = Object.entries(bl.byCategory).filter(([id, v]) => v > 0 && !used.has(id) && id !== 'tiet-kiem' && category(id));
+    const list = Object.entries(bl.byCategory).filter(([id, v]) => v > 0 && !used.has(id) && id !== 'tiet-kiem' && category(id) && !off.has(envelopeOfCategory(id).id));
     const sum = list.reduce((s, [, v]) => s + v, 0);
     const k = sum > R ? R / sum : 1;
     list.sort((a, b) => b[1] - a[1]).forEach(([id, v]) => {
       const c = category(id);
-      rows.push({ categoryId: id, name: c.name, icon: c.icon, categoryIds: [id], base: Math.round(v * k), source: 'history', auto: false });
+      rows.push({ categoryId: id, name: c.name, icon: c.icon, categoryIds: [id], base: Math.round(v * k), source: 'history', auto: false, mode: 'amount', cadence: cadenceOf(id, null, [id]) });
     });
   } else {
-    const tmpl = FLEX_SPLIT_VN.filter((t) => t.id !== 'khac' && !t.categoryIds.some((id) => used.has(id)));
-    const W = tmpl.reduce((s, t) => s + t.pct, 0) + FLEX_SPLIT_VN.find((t) => t.id === 'khac').pct;
-    const tr = tmpl.map((t) => ({ categoryId: t.id, name: t.name, icon: t.icon, categoryIds: [...t.categoryIds], base: Math.round((R * t.pct) / W), source: 'template', auto: false }));
-    // thói quen ở khởi tạo (profile.habits) → suggestBudgets cho ăn uống, mua sắm, đi lại, hiếu hỉ
-    const h = state.profile.habits || {};
-    if (Object.values(h).some((v) => v != null)) {
-      for (const s of suggestBudgets({ habits: h, members: members(), monthlyIncome: plan.incomeBase })) {
-        const row = tr.find((r) => r.categoryId === s.refId);
-        if (!row) continue;
-        row.base = s.refId === 'an-uong' ? Math.max(row.base, s.amount) : s.amount;
-      }
-      const sum = tr.reduce((s, r) => s + r.base, 0);
-      if (sum > R && sum > 0) tr.forEach((r) => { r.base = Math.round((r.base * R) / sum); });
-    }
-    rows.push(...tr);
+    const pct = presetPct(pid && pid !== 'habit' ? pid : DEFAULT_FLEX_PRESET);
+    const tmpl = FLEX_ENVELOPES.filter((t) => t.id !== 'khac' && !off.has(t.id) && !t.categoryIds.some((id) => used.has(id)) && !rows.some((r) => r.categoryId === t.id));
+    const W = tmpl.reduce((s, t) => s + (pct[t.id] || 0), 0) + (pct.khac || 0);
+    rows.push(...tmpl.map((t) => ({ categoryId: t.id, name: t.name, icon: t.icon, categoryIds: [...t.categoryIds], base: W > 0 ? Math.round((R * (pct[t.id] || 0)) / W) : 0,
+      source: 'template', auto: false, mode: 'amount', cadence: cadenceOf(t.id, null, t.categoryIds), presetPct: pct[t.id] || 0 })));
   }
   const named = rows.reduce((s, r) => s + r.base, 0);
-  rows.push({ categoryId: 'khac', name: 'Khác', icon: '📦', categoryIds: [], base: Math.max(0, Math.round(F - named)), source: restSource, auto: false });
-  // chuyển hạn mức giữa khoản trong tháng
+  rows.push({ categoryId: 'khac', name: 'Khác', icon: '📦', categoryIds: [], base: Math.max(0, Math.round(F - named)), source: restSource, auto: false, mode: 'amount', cadence: cadenceOf('khac') });
+  // chuyển hạn mức giữa khoản trong kỳ (lumps, không chia theo tỷ lệ ngày)
   const byId = (id) => rows.find((r) => r.categoryId === id) || rows.find((r) => r.categoryIds.includes(id)) || rows[rows.length - 1];
-  rows.forEach((r) => { r.budget = r.base; });
+  rows.forEach((r) => { r.moved = 0; });
   for (const mv of (state.budgetMoves?.[ym] || [])) {
     const a = Math.round(Number(mv.amount) || 0); if (!(a > 0)) continue;
-    byId(mv.from).budget -= a; byId(mv.to).budget += a;
+    byId(mv.from).moved -= a; byId(mv.to).moved += a;
   }
+  // bắt đầu giữa kỳ: phần của những ngày từ start
+  const pFrom = plan.from || ym + '-01';
+  const kDays = plan.start > pFrom && plan.start <= to ? (dayDiff(plan.start, to) + 1) / (plan.days || 1) : 1;
   // đã tiêu (từ ngày bắt đầu kỳ)
-  const sFrom = plan.start <= to ? plan.start : (plan.from || ym + '-01');
+  const sFrom = plan.start <= to ? plan.start : pFrom;
   const khac = rows[rows.length - 1];
   rows.forEach((r) => { r.spent = 0; });
   for (const x of flexShares(sFrom, to)) { (rows.find((r) => r.categoryIds.includes(x.categoryId)) || khac).spent += x.amount; }
   const n = Math.max(0, plan.daysLeft);
   const out = rows.map((r) => {
-    const spent = Math.round(r.spent), budget = Math.max(0, r.budget), left = budget - spent;
-    return { categoryId: r.categoryId, name: r.name, icon: r.icon, categoryIds: r.categoryIds, budget, baseBudget: r.base, spent, left,
-      pct: budget > 0 ? spent / budget : spent > 0 ? 2 : 0,
-      perDayLeft: left > 0 && n > 0 ? Math.round(left / n) : 0, over: spent > budget, source: r.source, auto: r.auto };
+    const spent = Math.round(r.spent), budget = Math.max(0, r.base + r.moved);
+    const periodBudget = Math.max(0, Math.round(r.base * kDays) + r.moved), left = periodBudget - spent;
+    return { categoryId: r.categoryId, name: r.name, icon: r.icon, categoryIds: r.categoryIds, cadence: r.cadence, budget, baseBudget: r.base, periodBudget, spent, left,
+      pct: periodBudget > 0 ? spent / periodBudget : spent > 0 ? 2 : 0,
+      perDayLeft: left > 0 && n > 0 ? Math.round(left / n) : 0, over: spent > periodBudget, source: r.source, auto: r.auto,
+      mode: r.mode, userPct: r.userPct ?? null, presetPct: r.presetPct ?? null, custom: !!r.custom, share: F > 0 ? r.base / F : 0 };
   });
   // vượt → ≥ 85% → ngân sách giảm dần; dòng "Khác" (gom phần còn lại) luôn đứng cuối
   const rank = (r) => (r.over ? 0 : r.pct >= 0.85 ? 1 : 2);
   const head = out.filter((r) => r.categoryId !== 'khac');
-  head.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? (b.spent - b.budget) - (a.spent - a.budget) : rank(a) === 1 ? b.pct - a.pct : b.budget - a.budget));
+  head.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? (b.spent - b.periodBudget) - (a.spent - a.periodBudget) : rank(a) === 1 ? b.pct - a.pct : b.budget - a.budget));
   return [...head, out.find((r) => r.categoryId === 'khac')];
+}
+
+const CAD_RANK = { day: 0, week: 1, month: 2 };
+const ALERT_RANK = { pace: 1, 70: 2, 90: 3, over: 4 };
+const ENV_LABEL = { 'an-uong': 'Tiền ăn ngoài', cafe: 'Tiền cafe', 'di-cho': 'Tiền đi chợ', 'di-lai': 'Tiền đi lại' };
+const OVER_ALT = { 'an-uong': 'mấy ngày tới nấu ở nhà nhé', cafe: 'mấy hôm tới pha ở nhà nhé', 'di-cho': 'tận dụng đồ còn trong tủ lạnh nhé' };
+/** Mẩu chi linh hoạt theo khoản trong [from, to] (+ khoản đang ghi `extra` nếu có). */
+function envShares(from, to, extra) {
+  const list = flexShares(from, to);
+  if (extra && extra.amount > 0 && extra.date >= from && extra.date <= to) list.push({ categoryId: extra.categoryId, amount: extra.amount, date: extra.date, extra: true });
+  return list;
+}
+/**
+ * Trạng thái mọi khoản theo nhịp (FLEX_ENVELOPES_YCPT §4) cho ngày now. extra = { categoryId, amount, date } khoản sắp ghi (checkLimit).
+ * → { plan, rows: [{ ...categoryPlan row, id, enabled, today?: { cap, spent, left, rate }, week: { from, to, budget, spent, left, daysLeft, days }, month: { budget, spent, left, daysLeft }, level, alert }],
+ *     allocated, unallocated, over, preset, presetChosen }
+ */
+export function envelopes(now = new Date(), { extra = null, plan, rows } = {}) {
+  const today = todayStr(now), ym = periodKeyOf(today);
+  plan = plan || budgetPlan(ym, { now });
+  rows = rows || categoryPlan(ym, { now, plan });
+  const F = plan.flexMonth;
+  const live = plan.status !== 'no-income' && today >= plan.start && today <= plan.to;
+  const mon = mondayOf(today), sun = addDays(mon, 6);
+  // kế hoạch + khoản của từng kỳ chạm tuần này (tuần vắt 2 kỳ: mỗi ngày lấy mức của kỳ chứa ngày đó)
+  const plans = { [ym]: { plan, rows } };
+  const periodOf = (d) => { const k = periodKeyOf(d); if (!plans[k]) { const p = budgetPlan(k, { now }); plans[k] = { plan: p, rows: categoryPlan(k, { now, plan: p }) }; } return plans[k]; };
+  const started = [];
+  for (let i = 0; i < 7; i++) { const d = addDays(mon, i); const P = periodOf(d).plan; if (P.status !== 'no-income' && d >= P.start) started.push(d); }
+  const wFrom = started[0] || today;
+  const memberOf = (list, catId) => list.find((r) => r.categoryIds.includes(catId)) || list[list.length - 1];
+  const sh = envShares([wFrom, plan.start].sort()[0], [sun, plan.to].sort().pop(), extra);
+  const movesIn = (id) => {
+    let d = 0;
+    for (const k of new Set(started.map((x) => periodKeyOf(x)))) {
+      const list = plans[k].rows;
+      for (const mv of (state.budgetMoves?.[k] || [])) {
+        const md = DATE_RE.test(mv.date || '') ? mv.date : mv.at ? todayStr(new Date(mv.at)) : null;
+        if (!md || md < mon || md > sun) continue;
+        const a = Math.round(Number(mv.amount) || 0);
+        const rf = list.find((r) => r.categoryId === mv.from) || memberOf(list, mv.from), rt = list.find((r) => r.categoryId === mv.to) || memberOf(list, mv.to);
+        if (rt?.categoryId === id) d += a;
+        if (rf?.categoryId === id) d -= a;
+      }
+    }
+    return d;
+  };
+  const capMult = capMultOf();
+  const out = rows.map((r) => {
+    const id = r.categoryId;
+    const mine = (x) => memberOf(rows, x.categoryId).categoryId === id;
+    const rateOn = (d) => { const P = periodOf(d); const rr = P.rows.find((x) => x.categoryId === id); return rr && P.plan.days ? rr.baseBudget / P.plan.days : 0; };
+    let W = 0; for (const d of started) W += rateOn(d);
+    W = Math.round(W + movesIn(id));
+    let wSpent = 0, wBefore = 0, tSpent = 0, mExtra = 0;
+    for (const x of sh) {
+      if (!mine(x)) continue;
+      if (x.date >= wFrom && x.date <= sun) { wSpent += x.amount; if (x.date < today) wBefore += x.amount; if (x.date === today) tSpent += x.amount; }
+      if (x.extra && x.date >= plan.start && x.date <= plan.to) mExtra += x.amount;
+    }
+    wSpent = Math.round(wSpent); tSpent = Math.round(tSpent);
+    const daysLeftW = started.filter((d) => d >= today).length;
+    const week = { from: mon, to: sun, budget: W, spent: wSpent, left: W - wSpent, daysLeft: daysLeftW, days: started.length };
+    const mSpent = Math.round(r.spent + mExtra);
+    const month = { budget: r.periodBudget, spent: mSpent, left: r.periodBudget - mSpent, daysLeft: plan.daysLeft };
+    let todayS = null;
+    if (r.cadence === 'day' && live) {
+      const rate = rateOn(today);
+      const monthLeftStart = r.periodBudget - (mSpent - tSpent);
+      const per = daysLeftW > 0 ? (W - Math.round(wBefore)) / daysLeftW : 0;
+      const cap = r1k(Math.max(0, Math.min(per, capMult * rate, monthLeftStart)));
+      todayS = { cap, spent: tSpent, left: cap - tSpent, rate: Math.round(rate), capped: per > capMult * rate };
+    }
+    const row = { ...r, id, enabled: true, today: todayS, week, month };
+    row.level = null; row.alert = null;
+    if (live) {
+      const win = r.cadence === 'month' ? { ...month, from: plan.start > plan.from ? plan.start : plan.from, to: plan.to, total: dayDiff(plan.start > plan.from ? plan.start : plan.from, plan.to) + 1 } : { ...week, from: wFrom, total: started.length };
+      if (win.budget > 0) {
+        const ratio = win.spent / win.budget;
+        const elapsed = dayDiff(win.from, today) + 1;
+        const proj = elapsed > 0 ? (win.spent / elapsed) * win.total : 0;
+        const minEl = r.cadence === 'month' ? 5 : 2;
+        const level = ratio >= 1 ? 'over' : ratio >= 0.9 ? '90' : ratio >= 0.7 ? '70' : elapsed >= minEl && elapsed < win.total && win.spent > 0 && proj > win.budget * 1.05 ? 'pace' : null;
+        row.level = level;
+        if (level) row.alert = { key: `${id}:${level}:${win.from}`, level, rank: ALERT_RANK[level], id, text: '', window: r.cadence === 'month' ? 'period' : 'week', over: Math.max(0, win.spent - win.budget), left: win.left, daysLeft: r.cadence === 'month' ? plan.daysLeft : daysLeftW, proj: Math.round(proj - win.budget) };
+      }
+    }
+    return row;
+  });
+  // câu cảnh báo (cần số của khoản khác, vd đi chợ còn bao nhiêu)
+  const unitOf = (r) => (r.cadence === 'month' ? (plan.payday ? 'kỳ này' : 'tháng này') : 'tuần này');
+  const leftOf = (r) => (r.cadence === 'month' ? r.month.left : r.week.left);
+  for (const r of out) {
+    if (!r.alert) continue;
+    const a = r.alert, tpl = FLEX_ENVELOPES.find((e) => e.id === r.id);
+    const label = ENV_LABEL[r.id] || r.name;
+    const ms = (v) => moneyShort(Math.max(0, Math.round(v)));
+    let tail = '';
+    if (r.id === 'an-uong') { const cho = out.find((x) => x.id === 'di-cho'); if (cho && leftOf(cho) > 0) tail = ` (đi chợ ${unitOf(cho).replace(' này', '')} còn ${ms(leftOf(cho))})`; }
+    if (a.level === 'over') a.text = `${label} ${unitOf(r)} đã vượt ${ms(a.over)} — ${OVER_ALT[r.id] || 'chuyển từ khoản khác hoặc tạm dừng khoản này'}${tail}`;
+    else if (a.level === 'pace') a.text = `${label} đang tiêu nhanh: theo đà này ${unitOf(r)} vượt ~${ms(a.proj)}${tpl?.alt ? ` — ${tpl.alt}` : ''}${tail}`;
+    else a.text = `${label} ${unitOf(r)} còn ${ms(a.left)} cho ${a.daysLeft} ngày${tpl?.alt ? ` — ${tpl.alt}` : ''}${tail}`;
+  }
+  const named = out.filter((r) => r.categoryId !== 'khac').reduce((s, r) => s + r.baseBudget, 0);
+  const userSum = out.filter((r) => r.source === 'user').reduce((s, r) => s + r.baseBudget, 0);
+  const pid = flexPresetId();
+  return { plan, rows: out, flex: F, allocated: named, unallocated: Math.max(0, F - named), over: Math.max(0, userSum - F),
+    preset: pid || DEFAULT_FLEX_PRESET, presetChosen: !!pid, off: [...envOffSet()] };
+}
+/** Cảnh báo đang có hiệu lực (mức cao nhất trước, khoản nhịp ngày trước), bỏ cái đã ẩn ở Trang chủ. Tắt ở Cài đặt → []. */
+export function envelopeAlerts(now = new Date(), { env } = {}) {
+  if (state.settings.envAlerts === false) return [];
+  env = env || envelopes(now);
+  const seen = state.meta.envAlerts || {};
+  return env.rows.filter((r) => r.alert && !seen[r.alert.key]?.dismissed).map((r) => ({ ...r.alert, name: r.name, icon: r.icon, cadence: r.cadence }))
+    .sort((a, b) => b.rank - a.rank || CAD_RANK[a.cadence] - CAD_RANK[b.cadence]);
+}
+/** Đánh dấu cảnh báo: how = 'shown' (đã hiện ở thẻ ghi) | 'dismissed' (bấm ✕ ở Trang chủ). Giữ tối đa 200 khóa gần nhất. */
+export function markEnvAlert(key, how = 'shown') {
+  if (!key) return;
+  const m = { ...(state.meta.envAlerts || {}) };
+  m[key] = { ...(m[key] || {}), [how]: new Date().toISOString() };
+  if (how === 'dismissed') m[key].dismissed = true;
+  const keys = Object.keys(m);
+  if (keys.length > 200) keys.slice(0, keys.length - 200).forEach((k) => delete m[k]);
+  state.meta.envAlerts = m;
+  persist();
+}
+/**
+ * §5: lưu một khoản do người dùng đặt (KHÔNG auto → mẫu không ghi đè). e = { id (refId), name?, icon?, categoryIds?, amount? | pct?, cadence?, custom? }.
+ * Khoản riêng (custom) không có id → tạo 'u-<tên>'. → budget đã lưu
+ */
+export function saveEnvelope(e = {}) {
+  let id = e.id;
+  if (!id) { id = 'u-' + (catSlug(e.name || 'khoan') || 'khoan'); let i = 2; while (state.budgets.some((b) => b.refId === id) || FLEX_ENVELOPES.some((x) => x.id === id)) id = `${id.replace(/-\d+$/, '')}-${i++}`; }
+  const cur = state.budgets.find((b) => b.scope === 'category' && b.refId === id && (b.period || 'month') === 'month');
+  const tpl = FLEX_ENVELOPES.find((x) => x.id === id);
+  const b = { ...(cur || {}), scope: 'category', refId: id, period: 'month', rollover: !!cur?.rollover, auto: false };
+  delete b.basis;
+  if (e.pct != null && Number(e.pct) > 0) { b.pct = Math.round(Number(e.pct) * 10) / 10; b.amount = 0; }
+  else if (e.amount != null) { b.amount = Math.round(Number(e.amount) || 0); delete b.pct; }
+  if (CADS.includes(e.cadence)) b.cadence = e.cadence;
+  if (e.name) b.name = String(e.name).trim().slice(0, 40);
+  if (e.icon) b.icon = e.icon;
+  const ids = Array.isArray(e.categoryIds) && e.categoryIds.length ? e.categoryIds : cur?.categoryIds || (tpl ? tpl.categoryIds : null);
+  if (ids && (ids.length > 1 || ids[0] !== id)) b.categoryIds = [...ids]; else delete b.categoryIds;
+  if (e.custom || (!tpl && !category(id))) b.custom = true;
+  if (CADS.includes(e.cadence)) { state.settings.envCadence = { ...(state.settings.envCadence || {}) }; delete state.settings.envCadence[id]; }
+  state.settings.envOff = (state.settings.envOff || []).filter((x) => x !== id);
+  return saveBudget(b);
+}
+/** Đổi nhịp một khoản (không đụng số tiền). */
+export function setEnvelopeCadence(id, cadence) {
+  if (!id || !CADS.includes(cadence)) return null;
+  const b = state.budgets.find((x) => x.scope === 'category' && x.refId === id && (x.period || 'month') === 'month');
+  if (b) b.cadence = cadence;
+  state.settings.envCadence = { ...(state.settings.envCadence || {}), [id]: cadence };
+  persist();
+  return cadence;
+}
+/** Bật/tắt khoản: tắt → phần của khoản dồn vào "Khác" (hạng mục của khoản tính vào Khác). Không tắt được "Khác". */
+export function setEnvelopeEnabled(id, on = true) {
+  if (!id || id === 'khac') return false;
+  const set = new Set(state.settings.envOff || []);
+  if (on) set.delete(id); else set.add(id);
+  state.settings.envOff = [...set];
+  persist();
+  return on;
+}
+/** Trả khoản về theo mẫu: xoá hạn mức đặt tay và nhịp riêng (khoản riêng thì xoá hẳn). */
+export function resetEnvelope(id) {
+  state.budgets = state.budgets.filter((b) => !(b.scope === 'category' && b.refId === id && (b.period || 'month') === 'month'));
+  if (state.settings.envCadence?.[id]) { state.settings.envCadence = { ...state.settings.envCadence }; delete state.settings.envCadence[id]; }
+  persist();
 }
 /** §3.3 Chuỗi ngày trong định mức (tính đến hôm qua). shown khi ≥ 3 ngày và 7 ngày gần nhất có ≥ 3 ngày có giao dịch. → { days, shown } */
 export function streak(now = new Date()) {
@@ -2720,13 +2966,29 @@ export function homeSummary(now = new Date(), { tip = true } = {}) {
   const mSpent = flexSpent({ from: sFrom, to });
   const done = Math.round(state.transactions.filter((t) => isSaving(t) && t.date >= plan.from && t.date <= to).reduce((s, t) => s + effectiveAmount(t), 0));
   const cats = categoryPlan(ym, { now, plan });
+  let env = null;
+  try { env = envelopes(now, { plan, rows: cats }); } catch (e) { console.warn(e); }
+  const week = weekPlan(now);
+  // FLEX_ENVELOPES_YCPT §6: tuần chỉ còn ≤ 1 ngày (trùng hôm nay) → ô Tuần hiện tuần tới
+  week.daysLeft = dayDiff(today, week.to) + 1;
+  const nextWeek = week.daysLeft <= 1 ? weekPlan(toDate(addDays(week.to, 1))) : null;
+  // "Ngân sách theo khoản" trên Trang chủ: khoản nhịp ngày → tuần → vượt/≥ 85% → ngân sách giảm dần; "Khác" cuối
+  const envRows = env ? env.rows : cats;
+  const rank = (r) => (r.over ? 0 : r.pct >= 0.85 ? 1 : 2);
+  const homeRows = envRows.filter((r) => r.categoryId !== 'khac' && (r.periodBudget > 0 || r.spent > 0))
+    .sort((a, b) => CAD_RANK[a.cadence || 'month'] - CAD_RANK[b.cadence || 'month'] || rank(a) - rank(b) || b.budget - a.budget);
+  const kh = envRows.find((r) => r.categoryId === 'khac');
+  const fromStart = plan.start > plan.from;
   const out = {
-    status: plan.status, plan, today: guideOf(plan, today), week: weekPlan(now),
-    month: { budget: plan.flexPeriod, spent: mSpent, left: plan.flexPeriod - mSpent, boost: plan.boost, start: plan.start, fromStart: plan.start > plan.from,
-      from: plan.from, to: plan.to, label: plan.label, payday: plan.payday },
-    saving: { planned: plan.saving.total, done },
-    categories: cats.slice(0, 5), categoriesTotal: cats.length, tip: null, streak: streak(now),
+    status: plan.status, plan, today: guideOf(plan, today), week, nextWeek,
+    month: { budget: plan.flexPeriod, spent: mSpent, left: plan.flexPeriod - mSpent, boost: plan.boost, start: plan.start, fromStart,
+      from: plan.from, to: plan.to, label: plan.label, payday: plan.payday, daysLeft: plan.daysLeft },
+    saving: { planned: plan.saving.total, done, fromStart, nextFrom: addDays(plan.to, 1),
+      plannedPeriod: fromStart ? Math.round((plan.saving.total * (dayDiff(plan.start, plan.to) + 1)) / plan.days) : plan.saving.total },
+    categories: [...homeRows, ...(kh && kh.over ? [kh] : [])].slice(0, 5), categoriesTotal: cats.length, allCategories: envRows,
+    envelopes: env, envAlert: null, tip: null, streak: streak(now),
   };
+  try { out.envAlert = env ? envelopeAlerts(now, { env })[0] || null : null; } catch (e) { console.warn(e); }
   if (tip) { try { out.tip = homeTipA({ store, now, summary: { ...out, allCategories: cats } }); } catch (e) { console.warn(e); out.tip = null; } }
   return out;
 }
@@ -2875,9 +3137,9 @@ export function habitProposal(ym, { now = new Date() } = {}) {
   if (!hs.ready) return { ym, ready: false, rows: [], total: 0 };
   const bl = categoryBaselineA({ store, now: toDate(plan.from), months: 3, since: habitSince() });
   if (!bl.enough) return { ym, ready: true, rows: [], total: 0 };
-  const manual = state.budgets.filter((b) => b.scope === 'category' && !b.auto && Number(b.amount) > 0);
+  const manual = state.budgets.filter((b) => b.scope === 'category' && !b.auto && (Number(b.amount) > 0 || Number(b.pct) > 0));
   const manualIds = new Set(manual.flatMap((b) => (Array.isArray(b.categoryIds) && b.categoryIds.length ? b.categoryIds : [b.refId])));
-  const room = Math.max(0, plan.flexMonth - manual.reduce((s, b) => s + Number(b.amount), 0));
+  const room = Math.max(0, plan.flexMonth - manual.reduce((s, b) => s + (Number(b.pct) > 0 ? (plan.flexMonth * Number(b.pct)) / 100 : Number(b.amount)), 0));
   const list = Object.entries(bl.byCategory).filter(([id, v]) => v > 0 && id !== 'tiet-kiem' && !manualIds.has(id) && category(id));
   const sum = list.reduce((s, [, v]) => s + v, 0);
   const k = sum > room && sum > 0 ? room / sum : 1;
@@ -2901,11 +3163,12 @@ export function applyHabitProposal(ym, { now = new Date() } = {}) {
 }
 
 /** §3.5: chuyển hạn mức giữa 2 khoản trong tháng ym (lưu budgetMoves[ym]). */
-export function moveBudget(ym, fromCat, toCat, amount) {
+export function moveBudget(ym, fromCat, toCat, amount, { date } = {}) {
   const a = Math.round(Number(amount) || 0);
   if (!ym || !fromCat || !toCat || fromCat === toCat || !(a > 0)) return null;
   if (!isObj(state.budgetMoves)) state.budgetMoves = {};
-  const mv = { from: fromCat, to: toCat, amount: a, at: new Date().toISOString() };
+  // FLEX_ENVELOPES_YCPT §4: ngày chuyển → khoản nhịp ngày/tuần cộng thẳng vào tuần chứa ngày này
+  const mv = { from: fromCat, to: toCat, amount: a, at: new Date().toISOString(), date: DATE_RE.test(date || '') ? date : todayStr() };
   state.budgetMoves[ym] = [...(state.budgetMoves[ym] || []), mv];
   persist();
   return mv;
@@ -2961,17 +3224,35 @@ export function checkLimit(tx) {
   const amt = Number.isInteger(n) && n >= 2 ? effectiveAmount(tx) / n : effectiveAmount(tx);
   const res = checkLimitCore(tx, ym, amt);
   // HOME_DASHBOARD_YCPT §5.1: "Còn 654k hôm nay · Ăn uống còn 1,6tr" (sau khi ghi khoản này)
-  let flexLeftToday = null, catLeft = null, catName = null;
+  let flexLeftToday = null, catLeft = null, catName = null, env = null;
   try {
     const day = toDate(tx.date || todayStr());
     const saved = !!tx.id && state.transactions.some((t) => t.id === tx.id);
     const flexAmt = saved || tx.recurringId || tx.fixed === true || !isConsume(tx) ? 0 : amt;
     const g = dailyGuide(day);
     if (g.level !== 'none') flexLeftToday = Math.round(g.leftToday - flexAmt);
-    const row = categoryPlan(periodKeyOf(todayStr(day)), { now: day }).find((r) => r.categoryIds.includes(tx.categoryId)) || null;
+    const rows = categoryPlan(periodKeyOf(todayStr(day)), { now: day });
+    const row = rows.find((r) => r.categoryIds.includes(tx.categoryId)) || null;
     if (row && row.categoryId !== 'khac') { catLeft = Math.round(row.left - flexAmt); catName = row.name; }
+    // FLEX_ENVELOPES_YCPT §4, §7: trạng thái khoản theo nhịp sau khi ghi + cảnh báo khi khoản này làm vượt ngưỡng lần đầu trong tuần/kỳ
+    env = envCheck(tx, day, flexAmt, rows);
   } catch (e) { console.warn(e); }
-  return { ...res, flexLeftToday, catLeft, catName };
+  return { ...res, flexLeftToday, catLeft, catName, env };
+}
+/** → { id, name, icon, cadence, today, week, month, level, alert (chỉ khi vượt ngưỡng mới và chưa hiện ở thẻ ghi) } | null */
+function envCheck(tx, day, flexAmt, rows) {
+  const plan = budgetPlan(periodKeyOf(todayStr(day)), { now: day });
+  if (plan.status === 'no-income') return null;
+  const date = tx.date || todayStr(day);
+  const before = envelopes(day, { plan, rows });
+  const after = flexAmt > 0 ? envelopes(day, { plan, rows, extra: { categoryId: tx.categoryId, amount: flexAmt, date } }) : before;
+  const pick = (E) => E.rows.find((r) => r.categoryIds.includes(tx.categoryId)) || E.rows[E.rows.length - 1];
+  const a = pick(after), b = pick(before);
+  if (!a) return null;
+  let alert = null;
+  const seen = state.meta.envAlerts || {};
+  if (a.alert && state.settings.envAlerts !== false && (a.alert.rank > (b?.alert?.rank || 0)) && !seen[a.alert.key]?.shown) alert = a.alert;
+  return { id: a.id, name: a.name, icon: a.icon, cadence: a.cadence, today: a.today, week: a.week, month: a.month, level: a.level, alert, payday: plan.payday };
 }
 function checkLimitCore(tx, ym, amt) {
   const limits = state.budgets.filter((b) => inBudget(b, { ...tx, tags: tx.tags || [] })).map((b) => {
@@ -3114,5 +3395,7 @@ export const store = {
   // kỳ lương, lịch chi trả, giai đoạn học thói quen (PAYCYCLE_YCPT)
   mainPayday, payCycleDay, payCycleSuggest, setPayCycle, budgetPeriod, periodKeyOf, currentPeriod, payTimeline,
   trackFrom, habitSince, trialTransactions, deleteTrialData, habitStatus, habitProposal, applyHabitProposal,
+  // khoản chi linh hoạt theo nhịp (FLEX_ENVELOPES_YCPT)
+  flexPresets, setFlexPreset, envelopes, envelopeAlerts, markEnvAlert, saveEnvelope, setEnvelopeCadence, setEnvelopeEnabled, resetEnvelope,
 };
 export default store;

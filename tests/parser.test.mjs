@@ -33,7 +33,7 @@ entry('nhận lương tháng 11 25 triệu', { type: 'thu', amount: 25000000, ca
 entry('tiền điện tháng này 1tr2', { type: 'chi', amount: 1200000, categoryId: 'hoa-don' });
 entry('mừng cưới bạn 500k', { type: 'chi', amount: 500000, categoryId: 'hieu-hi' });
 entry('mua sách tiếng anh 2 trăm rưỡi', { type: 'chi', amount: 250000, categoryId: 'hoc-tap', note: 'Mua sách tiếng anh' });
-entry('cà phê 9h sáng 35k', { type: 'chi', amount: 35000, time: '09:00', categoryId: 'an-uong', note: 'Cà phê' });
+entry('cà phê 9h sáng 35k', { type: 'chi', amount: 35000, time: '09:00', categoryId: 'cafe', note: 'Cà phê' }); // FLEX_ENVELOPES_YCPT: cà phê → Cafe & đồ uống (trước: an-uong)
 entry('grab đi làm 62.000đ', { type: 'chi', amount: 62000, categoryId: 'di-lai' });
 entry('chuyển 500k', { type: null, amount: 500000, categoryId: null, missing: ['type', 'category'] });
 entry('tối qua ăn lẩu với team 1 triệu rưỡi', { type: 'chi', amount: 1500000, date: '2026-11-25', categoryId: 'an-uong', note: 'Ăn lẩu với team' });
@@ -85,10 +85,10 @@ entry('trả góp xe máy tháng 11 2tr1', { type: 'chi', categoryId: 'tra-no', 
 
 /* ---------- Không nhầm từ ngắn / dấu ---------- */
 entry('mua cá 120k', { categoryId: 'di-cho' });
-entry('cà phê với khách 90k', { categoryId: 'an-uong' });
+entry('cà phê với khách 90k', { categoryId: 'cafe' }); // trước: an-uong
 entry('mua đồ chơi cho bé 250k', { categoryId: 'con-cai', amount: 250000 });
 entry('học phí lớp 5 cho con 3 triệu', { categoryId: 'con-cai', amount: 3000000 });
-entry('mua 2 ly trà sữa 70k', { amount: 70000, categoryId: 'an-uong' });
+entry('mua 2 ly trà sữa 70k', { amount: 70000, categoryId: 'cafe' }); // trước: an-uong
 entry('vé máy bay 2 triệu 450', { amount: 2450000, categoryId: 'di-lai' });
 entry('mua sữa cho con', { amount: null, missing: ['amount'], categoryId: 'con-cai' });
 entry('cafe 15 đô', { amount: null, foreignCurrency: 'USD' });
@@ -138,7 +138,7 @@ check('v2 "trả hộ chị Hà tiền taxi 150k" → di-lai, onBehalf', () => {
   assert.deepEqual(r.split.names, ['chị Hà']);
 });
 entry2('lỡ tay mua son 350k trên Shopee', { categoryId: 'mua-sam', place: 'Shopee', necessityHint: 'boc-dong', planned: false, amount: 350000 });
-entry2('cà phê Highlands 55k bằng tiền mặt', { place: 'Highlands', accountHint: 'tien-mat', categoryId: 'an-uong', amount: 55000, note: 'Cà phê Highlands' });
+entry2('cà phê Highlands 55k bằng tiền mặt', { place: 'Highlands', accountHint: 'tien-mat', categoryId: 'cafe', amount: 55000, note: 'Cà phê Highlands' });
 entry2('gửi tiết kiệm quỹ du học 5 triệu', { categoryId: 'tiet-kiem', goalId: 'g2', amount: 5000000 });
 entry2('#tet mua bánh chưng 300k', { tags: ['tet'], amount: 300000, note: 'Mua bánh chưng' });
 entry2('tự thưởng đi spa 800k', { mood: 'tu-thuong', amount: 800000 });
@@ -209,9 +209,10 @@ e21('ck tiền nhà 3tr5', { type: 'chi', categoryId: 'nha-cua', amount: 3500000
 e21('chị gửi tiền điện 500k', { type: 'chi', categoryId: 'hoa-don' });
 e21('anh Tuấn mua tivi 10 triệu', { type: 'chi' });
 // NT-03: câu chi đời thường không bị hỏi chi/thu
-for (const [t, c] of [['cf 35k', 'an-uong'], ['highland 65k', 'an-uong'], ['cắt tóc 80k', 'lam-dep'], ['mì cay 79k', 'an-uong'], ['đi spa 800k', 'lam-dep'],
+// FLEX_ENVELOPES_YCPT: cf / highland / katinat → 'cafe' (trước: an-uong)
+for (const [t, c] of [['cf 35k', 'cafe'], ['highland 65k', 'cafe'], ['cắt tóc 80k', 'lam-dep'], ['mì cay 79k', 'an-uong'], ['đi spa 800k', 'lam-dep'],
   ['đi bar 850k', 'giai-tri'], ['sửa ti vi 300k', 'nha-cua'], ['viếng đám ma 500k', 'hieu-hi'], ['tân gia 500k', 'hieu-hi'], ['giặt đồ 60k', 'nha-cua'],
-  ['nạp 4g 90k', 'hoa-don'], ['giúp việc 3 triệu', 'nha-cua'], ['bi-a 120k', 'giai-tri'], ['làm móng 200k', 'lam-dep'], ['katinat 59k', 'an-uong']]) {
+  ['nạp 4g 90k', 'hoa-don'], ['giúp việc 3 triệu', 'nha-cua'], ['bi-a 120k', 'giai-tri'], ['làm móng 200k', 'lam-dep'], ['katinat 59k', 'cafe']]) {
   check(`2.1 NT-03 "${t}" → chi · ${c}, không hỏi loại`, () => {
     const r = parseEntry(t, { now: NOW2, members: M });
     assert.equal(r.type, 'chi'); assert.equal(r.categoryId, c); assert.ok(!r.missing.includes('type'));
@@ -240,7 +241,7 @@ e21('rút tiết kiệm 10 triệu', { type: null });
 check('2.1 NT-27 "cafe highland 55k với grab về 85k" → 2 khoản', () => {
   const l = parseEntries('cafe highland 55k với grab về 85k', { now: NOW2 });
   assert.equal(l.length, 2);
-  assert.equal(l[0].amount, 55000); assert.equal(l[0].categoryId, 'an-uong');
+  assert.equal(l[0].amount, 55000); assert.equal(l[0].categoryId, 'cafe'); // trước: an-uong
   assert.equal(l[1].amount, 85000); assert.equal(l[1].categoryId, 'di-lai');
   const one = parseEntries('ăn lẩu chia đôi với Lan 600k', { now: NOW2 });
   assert.equal(one.length, 1); assert.equal(one[0].split.people, 2);
@@ -402,6 +403,16 @@ v2('trả lãi ngân hàng 3 triệu', { type: 'chi', incomeKindHint: null });
 v2('tự thưởng đi spa 800k', { incomeKindHint: null });
 v2('rút tiết kiệm 10 triệu', { type: null, incomeKindHint: null });
 v2('ăn phở 45k', { type: 'chi', incomeKindHint: null, loss: false, needsSplit: false });
+
+
+// ---------- FLEX_ENVELOPES_YCPT §3: khoản linh hoạt chi tiết (cafe, đồ dùng, ăn ngoài, đi chợ, linh tinh) ----------
+for (const [t, c] of [['trà sữa 45k', 'cafe'], ['cafe sáng 30k', 'cafe'], ['phúc long 65k', 'cafe'], ['sinh tố 35k', 'cafe'],
+  ['mua giấy vệ sinh 120k', 'do-dung'], ['nước giặt 180k', 'do-dung'], ['mua xà phòng 40k', 'do-dung'], ['đồ dùng nhà 300k', 'do-dung'], ['nước rửa bát 35k', 'do-dung'],
+  ['grabfood 89k', 'an-uong'], ['shopeefood cơm trưa 55k', 'an-uong'], ['cơm trưa 40k', 'an-uong'], ['đặt đồ ăn 150k', 'an-uong'], ['bánh mì 20k', 'an-uong'],
+  ['đi chợ mua thịt rau 250k', 'di-cho'], ['siêu thị 600k', 'di-cho'], ['mua rau củ 60k', 'di-cho'], ['mua trái cây 90k', 'di-cho'],
+  ['mua linh tinh 70k', 'linh-tinh'], ['văn phòng phẩm 50k', 'linh-tinh']]) {
+  e21(t, { type: 'chi', categoryId: c });
+}
 
 console.log(`\nParser: ${pass} đạt, ${fail} trượt (tổng ${pass + fail})`);
 process.exit(fail ? 1 : 0);

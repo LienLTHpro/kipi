@@ -30,8 +30,9 @@ const near = (a, b, tol = 1000, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg
 const day = (d, m = 12, y = 2026) => new Date(y, m - 1, d, 9);
 const ds = (d, m = 12) => `2026-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const fresh = () => { store.importJSON(HB); };
-// Chi linh hoạt chia theo tỷ lệ mẫu (các khoản có tên cùng % đã dùng → không khoản nào ≥ 85%; phần 17% vào "Khác", dòng này không sinh gợi ý)
-const SPLIT = [['an-uong', 0.4], ['di-lai', 0.1], ['mua-sam', 0.12], ['hieu-hi', 0.08], ['giai-tri', 0.08], ['suc-khoe', 0.05], ['khac-chi', 0.17]];
+// Chi linh hoạt chia theo tỷ lệ mẫu "Cân bằng" (FLEX_ENVELOPES_YCPT §5.1: mọi khoản cùng % đã dùng → không khoản nào ≥ 85%; 3% vào "Khác")
+const SPLIT = [['an-uong', 0.17], ['cafe', 0.04], ['di-cho', 0.22], ['do-dung', 0.05], ['di-lai', 0.09], ['con-cai', 0.09], ['giai-tri', 0.07], ['mua-sam', 0.08],
+  ['linh-tinh', 0.03], ['lam-dep', 0.03], ['suc-khoe', 0.04], ['hieu-hi', 0.06], ['khac-chi', 0.03]];
 const spend = (total, from, to) => {
   const days = to - from + 1;
   for (const [cat, w] of SPLIT) {
@@ -213,19 +214,21 @@ check('chi chia đều (spreadMonths) chỉ tính phần tháng; để dành kh�
 });
 
 console.log('Theo khoản, chuyển hạn mức (AC-H12, §3.4, §3.5)');
-check('AC-H12: người mới → mẫu, Σ = F, Ăn uống & đi chợ 9,6tr; hạn mức mua sắm 3tr → user, mẫu co lại, Σ vẫn 24tr; chi 3,1tr → vượt 100k, đứng đầu', () => {
+// FLEX_ENVELOPES_YCPT: mẫu chi tiết "Cân bằng" thay mẫu gộp cũ (Ăn uống & đi chợ 40%) → Ăn ngoài 17% = 4,08tr, nhịp ngày
+check('AC-H12: người mới → mẫu, Σ = F, Ăn ngoài 4,08tr (17%, nhịp ngày); hạn mức mua sắm 3tr → user, mẫu co lại, Σ vẫn 24tr; chi 3,1tr → vượt 100k, đứng đầu', () => {
   fresh();
   const c = store.categoryPlan('2026-12', { now: day(20) });
   assert.equal(c.reduce((s, r) => s + r.budget, 0), 24e6);
   const au = c.find((r) => r.categoryId === 'an-uong');
-  assert.equal(au.budget, 9.6e6); assert.equal(au.name, 'Ăn uống & đi chợ'); assert.equal(au.source, 'template'); assert.deepEqual(au.categoryIds, ['an-uong', 'di-cho']);
+  assert.equal(au.budget, 4.08e6); assert.equal(au.name, 'Ăn ngoài'); assert.equal(au.source, 'template'); assert.deepEqual(au.categoryIds, ['an-uong']); assert.equal(au.cadence, 'day');
+  assert.equal(c.find((r) => r.categoryId === 'di-cho').budget, 5.28e6); assert.equal(c.find((r) => r.categoryId === 'di-cho').cadence, 'week');
   assert.equal(c[c.length - 1].categoryId, 'khac');
   store.saveBudget({ scope: 'category', refId: 'mua-sam', amount: 3e6, period: 'month' });
   const c2 = store.categoryPlan('2026-12', { now: day(20) });
   const ms = c2.find((r) => r.categoryId === 'mua-sam');
   assert.equal(ms.source, 'user'); assert.equal(ms.budget, 3e6);
   near(c2.reduce((s, r) => s + r.budget, 0), 24e6, 5);
-  assert.ok(c2.find((r) => r.categoryId === 'an-uong').budget < 9.6e6);
+  assert.ok(c2.find((r) => r.categoryId === 'an-uong').budget < 4.08e6);
   store.addTransaction({ type: 'chi', categoryId: 'mua-sam', amount: 3.1e6, date: ds(15), note: 'Áo khoác' });
   const c3 = store.categoryPlan('2026-12', { now: day(20) });
   assert.equal(c3[0].categoryId, 'mua-sam'); assert.equal(c3[0].over, true); assert.equal(c3[0].left, -100000); assert.equal(Math.round(c3[0].pct * 100), 103);
@@ -235,24 +238,24 @@ check('AC-H12: người mới → mẫu, Σ = F, Ăn uống & đi chợ 9,6tr; h
 });
 check('perDayLeft = còn lại ÷ ngày còn lại; ≥ 85% xếp trước; gợi ý khoản ≥ 85%', () => {
   fresh();
-  store.addTransaction({ type: 'chi', categoryId: 'di-lai', amount: 2.1e6, date: ds(12), note: 'Xăng, sửa xe' }); // 2,1 / 2,4tr = 88%
+  store.addTransaction({ type: 'chi', categoryId: 'di-lai', amount: 1.89e6, date: ds(12), note: 'Xăng, sửa xe' }); // 1,89 / 2,16tr (9%) = 87,5%
   const c = store.categoryPlan('2026-12', { now: day(20) });
   const dl = c[0];
-  assert.equal(dl.categoryId, 'di-lai'); assert.equal(dl.pct, 0.875); assert.equal(dl.perDayLeft, 25000); // 300k / 12 ngày
+  assert.equal(dl.categoryId, 'di-lai'); assert.equal(dl.pct, 0.875); assert.equal(dl.perDayLeft, 22500); // 270k / 12 ngày
   assert.equal(store.homeSummary(day(20)).tip.key, 'home-tip:cat-hot:2026-12:di-lai');
 });
 check('moveBudget: lấy 220k từ Giải trí sang Mua sắm (budgetMoves[ym]); acceptCategoryPlan lưu gợi ý thành hạn mức auto, tổng không đổi', () => {
   fresh();
   store.moveBudget('2026-12', 'giai-tri', 'mua-sam', 220000);
   const c = store.categoryPlan('2026-12', { now: day(20) });
-  assert.equal(c.find((r) => r.categoryId === 'mua-sam').budget, 2.88e6 + 220000);
-  assert.equal(c.find((r) => r.categoryId === 'giai-tri').budget, 1.92e6 - 220000);
+  assert.equal(c.find((r) => r.categoryId === 'mua-sam').budget, 1.92e6 + 220000);
+  assert.equal(c.find((r) => r.categoryId === 'giai-tri').budget, 1.68e6 - 220000);
   assert.equal(store.budgets().length, 0); // gợi ý không ghi vào budgets
   const saved = store.acceptCategoryPlan('2026-12', { now: day(20) });
   assert.ok(saved.length >= 5 && saved.every((b) => b.auto === true));
   const c2 = store.categoryPlan('2026-12', { now: day(20) });
   assert.ok(c2.filter((r) => r.categoryId !== 'khac').every((r) => r.source === 'user'));
-  assert.equal(c2.find((r) => r.categoryId === 'mua-sam').budget, 2.88e6 + 220000);
+  assert.equal(c2.find((r) => r.categoryId === 'mua-sam').budget, 1.92e6 + 220000);
   near(c2.reduce((s, r) => s + r.budget, 0), 24e6, 5);
 });
 check('có ≥ 30 ngày dữ liệu → nguồn history (trung bình 3 tháng, co lại cho vừa F)', () => {
@@ -289,7 +292,8 @@ check('AC-H13: 7 ngày liền ≤ 774k, có giao dịch ≥ 3/7 ngày → { days
 check('checkLimit trả thêm flexLeftToday, catLeft ("Còn 654k hôm nay · Ăn uống còn …")', () => {
   fresh(); spend(12e6, 1, 19);
   const r = store.checkLimit({ type: 'chi', categoryId: 'an-uong', amount: 120000, date: ds(20) });
-  assert.equal(r.flexLeftToday, 880000); assert.equal(r.catLeft, 9.6e6 - 4.8e6 - 120000); assert.equal(r.catName, 'Ăn uống & đi chợ');
+  assert.equal(r.flexLeftToday, 880000); assert.equal(r.catLeft, 4.08e6 - 2.04e6 - 120000); assert.equal(r.catName, 'Ăn ngoài');
+  assert.equal(r.env.id, 'an-uong'); assert.equal(r.env.cadence, 'day'); assert.ok(r.env.today && r.env.week);
 });
 check('homeSummary: đúng khuôn §5.1 (trang chủ chỉ gọi hàm này)', () => {
   fresh();
@@ -301,7 +305,7 @@ check('homeSummary: đúng khuôn §5.1 (trang chủ chỉ gọi hàm này)', ()
   for (const k of ['norm', 'capMult', 'cap', 'capped', 'spentToday', 'leftToday', 'remainingStart', 'daysLeft', 'level', 'surplus', 'projected', 'monthOver']) assert.ok(k in h.today, 'today.' + k);
   for (const k of ['from', 'to', 'budget', 'spent', 'left', 'fixedDue']) assert.ok(k in h.week, 'week.' + k);
   for (const k of ['budget', 'spent', 'left', 'boost']) assert.ok(k in h.month, 'month.' + k);
-  assert.deepEqual(Object.keys(h.saving).sort(), ['done', 'planned']);
+  for (const k of ['done', 'planned', 'fromStart', 'nextFrom', 'plannedPeriod']) assert.ok(k in h.saving, 'saving.' + k);
   for (const k of ['categoryId', 'name', 'icon', 'budget', 'spent', 'left', 'pct', 'perDayLeft', 'source', 'auto']) assert.ok(k in h.categories[0], 'categories.' + k);
   assert.ok(h.tip && h.tip.key && h.tip.icon && h.tip.text);
   assert.deepEqual(Object.keys(h.streak).sort(), ['days', 'shown']);

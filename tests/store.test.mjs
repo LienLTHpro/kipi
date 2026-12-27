@@ -651,7 +651,9 @@ check('H1.5/NT-29: bucketOfTx theo goalIds, không thì hũ chứa tiet-kiem', (
 check('NT-03: dữ liệu cũ được gộp từ khóa mới (cf, highland…), bỏ "mỹ phẩm" khỏi mua-sam', () => {
   const old = P.DEFAULT_CATEGORIES.map((c) => ({ ...c, keywords: c.id === 'an-uong' ? ['ăn'] : c.id === 'mua-sam' ? ['mua', 'mỹ phẩm'] : c.keywords }));
   store.importJSON(MIN({ categories: old }));
-  assert.ok(store.category('an-uong').keywords.includes('cf')); assert.ok(store.category('an-uong').keywords.includes('ăn'));
+  // FLEX_ENVELOPES_YCPT §3: 'cf' nay thuộc hạng mục mới 'cafe'; 'an-uong' vẫn được gộp từ khóa mới của nó
+  assert.ok(store.category('cafe').keywords.includes('cf')); assert.ok(!store.category('an-uong').keywords.includes('cf'));
+  assert.ok(store.category('an-uong').keywords.includes('grabfood')); assert.ok(store.category('an-uong').keywords.includes('ăn'));
   assert.ok(!store.category('mua-sam').keywords.includes('mỹ phẩm'));
 });
 check('checkLimit dùng phần chia đều khi có spreadMonths', () => {
