@@ -479,18 +479,25 @@ export function render(root, ctx) {
     }),
 
     habits: () => ({
-      html: `${head('☕', 'Thói quen chi tiêu', 'Ba câu nhanh để Kipi gợi ý hạn mức hợp với nhà mình.')}
+      html: `${head('☕', 'Thói quen chi tiêu', 'Vài câu nhanh để Kipi gợi ý hạn mức hợp với nhà mình.')}
+        <div class="ob-habit"><p class="ob-habit__q">Nhà mình ăn uống thế nào?</p>${chipsHTML('flexPreset', (store.flexPresets?.() || []).map((x) => ({ id: x.id, name: x.short, icon: x.icon })), st.flexPreset ?? store.settings().flexPreset ?? '')}
+          <p class="hint ob-habit__hint">Kipi chia tiền ăn ngoài, đi chợ, mua sắm… theo lựa chọn này. Đổi lúc nào cũng được.</p></div>
         ${HABIT_QS.slice(0, 3).map((q) => `<div class="ob-habit"><p class="ob-habit__q">${esc(q.q)}</p>${chipsHTML(q.key, q.opts.map(([id, name]) => ({ id, name })), st.habits[q.key] ?? '')}</div>`).join('')}
         <button type="button" class="ob-create ob-cats-link" data-custom-cats>
           <span class="ob-create__art" aria-hidden="true">🏷️</span>
           <span><b>Tùy chỉnh danh mục chi tiêu</b><small data-cats-sub>${catsSub()}</small></span>${icon('chevron', 18)}</button>`,
       bind: (el) => {
         HABIT_QS.slice(0, 3).forEach((q) => onChips(el, q.key, (v) => { st.habits[q.key] = v; }));
+        onChips(el, 'flexPreset', (v) => { st.flexPreset = v; });
         el.querySelector('[data-custom-cats]').addEventListener('click', () => openCategoriesManager(ctx, {
           title: 'Danh mục chi tiêu', onChanged: () => { const x = el.querySelector('[data-cats-sub]'); if (x) x.textContent = catsSub(); },
         }));
       },
-      next: () => { D.saveProfile({ habits: { ...(D.profile().habits || {}), ...st.habits } }); },
+      next: () => {
+        D.saveProfile({ habits: { ...(D.profile().habits || {}), ...st.habits } });
+        // FLEX_ENVELOPES_YCPT §5: mẫu chia phần linh hoạt (Nhà bận / Nấu ở nhà / Cân bằng)
+        if (st.flexPreset && typeof store.setFlexPreset === 'function') store.setFlexPreset(st.flexPreset);
+      },
     }),
 
     goal: () => ({

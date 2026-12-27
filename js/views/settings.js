@@ -100,7 +100,7 @@ export function render(root, ctx) {
               ${formulaBarHTML(f, Number(s.monthlyIncome) || 0)}</span>
             <span class="set-chev">${icon('chevron', 18)}</span>
           </button>
-          ${row({ act: 'go', extra: ' data-to="budgets"', ic: '🚦', iconBg: 'warn-50', title: 'Hạn mức', sub: budgets.length ? `${budgets.length} hạn mức` : 'Đặt trần cho từng mục' })}
+          ${row({ act: 'go', extra: ' data-to="budgets"', ic: '🚦', iconBg: 'warn-50', title: 'Chia tiền chi tiêu', sub: 'Ăn ngoài, đi chợ, mua sắm… theo ngày, tuần, tháng' })}
           ${row({ act: 'categories', ic: '🏷️', iconBg: 'b4-50', title: 'Hạng mục', sub: `${store.categories('chi', { visible: true }).length} chi · ${store.categories('thu', { visible: true }).length} thu` })}
           ${row({ act: 'go', extra: ' data-to="members"', ic: '👨‍👩‍👧', iconBg: 'b6-50', title: 'Thành viên', sub: members.length > 1 ? members.map((m) => esc(m.name)).slice(0, 4).join(', ') : 'Thêm người nhà để biết chi cho ai' })}
         </div>
@@ -119,6 +119,7 @@ export function render(root, ctx) {
       <section class="section">
         <h2 class="section-title">Nhắc nhở & báo cáo</h2>
         <div class="card card--flush set-group">
+          <div class="row set-row"><span class="row__icon set-ic" style="background:var(--warn-50)">🚦</span><span class="row__main"><span class="row__title">Cảnh báo hạn mức theo khoản</span><span class="row__sub">Báo khi tiền ăn, cafe, mua sắm… dùng 70% và 90%, mỗi mức 1 lần</span></span>${switchHTML('envAlerts', s.envAlerts !== false, 'Cảnh báo hạn mức theo khoản')}</div>
           ${row({ act: 'days-before', ic: icon('bell', 20), iconBg: 'b2-50', title: 'Báo trước hạn', sub: rem.daysBefore ? `${rem.daysBefore} ngày trước khi đến hạn` : 'Đúng ngày đến hạn' })}
           ${row({ act: 'go', ic: '📈', iconBg: 'b2-50', title: 'Thị trường hôm nay', sub: 'Lãi suất, vàng, tỷ giá, chứng khoán', extra: ' data-to="market"' })}
           ${row({ act: 'reports', ic: '📊', iconBg: 'b3-50', title: 'Báo cáo định kỳ', sub: repOn.length ? `Mỗi ${repOn.join(', ').toLowerCase()}` : 'Đang tắt' })}
