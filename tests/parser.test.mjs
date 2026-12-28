@@ -1,6 +1,6 @@
 // Test bộ hiểu câu. Chạy: node tests/parser.test.mjs
 import assert from 'node:assert/strict';
-import { parseEntry, parseEntries, parseAmount, normalize } from '../js/parser.js';
+import { parseEntry, parseEntries, parseAmount, normalize, fixVoiceNumbers } from '../js/parser.js';
 
 const NOW = new Date(2026, 10, 26, 10, 0); // Thứ Năm 26/11/2026 10:00
 let pass = 0, fail = 0;
@@ -434,6 +434,21 @@ for (const [t, c, w] of [
     assert.equal(r.type, 'chi', t); assert.equal(r.categoryId, c, t); assert.equal(r.with, w, t);
   });
 }
+
+// Số nói qua giọng nói (phản hồi 28/12: "3 triệu 6" ra 3.000.006, "5 trăm 8 mươi nghìn" ra 508.000)
+for (const [t, v] of [
+  ['3 triệu 6', 3600000], ['ba triệu sáu', 3600000], ['3 triệu 600', 3600000], ['3 triệu 6 trăm nghìn', 3600000],
+  ['5 trăm 8 mươi nghìn', 580000], ['năm trăm tám mươi nghìn', 580000], ['5 trăm 80 nghìn', 580000], ['500 80 nghìn', 580000],
+  ['5 trăm 8 chục nghìn', 580000], ['năm trăm tám nghìn', 580000], ['năm trăm linh tám nghìn', 508000], ['5 trăm tám', 580000],
+  ['2 triệu 50', 2500000], ['một trăm hai mươi lăm nghìn', 125000],
+]) check(`giọng nói: parseAmount("${t}") = ${v}`, () => assert.equal(parseAmount(t), v));
+for (const [t, out, sug] of [
+  ['ăn tối 3.000.006', 'ăn tối 3.600.000', null], ['học phí 3.000.250', 'học phí 3.250.000', null], ['12.000.005', '12.500.000', null],
+  ['3.000.000', '3.000.000', null], ['1.500.000', '1.500.000', null], ['đi chợ 508.000', 'đi chợ 508.000', 580000], ['580.000', '580.000', null],
+]) check(`giọng nói: fixVoiceNumbers("${t}")`, () => {
+  const f = fixVoiceNumbers(t);
+  assert.equal(f.text, out); assert.equal(f.suggest[0]?.alt ?? null, sug);
+});
 
 console.log(`\nParser: ${pass} đạt, ${fail} trượt (tổng ${pass + fail})`);
 process.exit(fail ? 1 : 0);

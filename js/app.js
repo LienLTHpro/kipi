@@ -182,7 +182,8 @@ async function boot() {
   booted = true;
   // SAVINGS_CELEBRATE_YCPT §2: lần đầu mở app sau khi kỳ kết thúc → tự mở màn Tổng kết kỳ (1 lần, màn tự đánh dấu đã xem)
   try {
-    const ym = store.pendingCelebration?.();
+    const { CELEBRATE_ENABLED } = await import('./data/praise.js');
+    const ym = CELEBRATE_ENABLED && store.pendingCelebration?.();
     if (ym && parseHash().name === 'home' && new URLSearchParams(location.search).get('action') !== 'voice') setTimeout(() => navigate(`celebrate?ym=${ym}&auto=1`), 350);
   } catch (e) { console.warn('celebrate', e); }
   // Sự kiện phát trước khi app sẵn sàng (store nạp lúc import) hoặc store chỉ để lại dấu trong meta

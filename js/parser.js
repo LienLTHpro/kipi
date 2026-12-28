@@ -388,12 +388,16 @@ function evalRun(items) {
         group += (pend || 1) * 10; pend = 0; last = 'muoi'; hasSmall = true; afterBigPend = afterTramPend = false;
         break;
       case 'chuc':
+        // "5 trăm 8 chục" = 580 (không phải 5.080)
+        if (afterTramPend && pend > 0 && pend < 10) { group += pend * 10; pend = 0; last = 'chuc'; hasSmall = true; afterBigPend = afterTramPend = false; break; }
         group = (group + pend || 1) * 10; pend = 0; last = 'chuc'; hasSmall = true; afterBigPend = afterTramPend = false;
         break;
       case 'tram':
         group = (group + pend || 1) * 100; pend = 0; last = 'tram'; hasSmall = true; afterBigPend = afterTramPend = false;
         break;
       case 'big':
+        // "năm trăm tám nghìn" (nói tắt) = 580 nghìn, như "5 trăm tám" = 580; muốn 508 thì nói "năm trăm linh tám"
+        if (afterTramPend && pend > 0 && pend < 10 && pendLen === 1) { group += pend * 10; pend = 0; }
         total += (group + pend || 1) * it.mult; group = pend = 0; last = 'big'; lastBig = it.mult; hasBig = true;
         afterBigPend = afterTramPend = false;
         break;
@@ -464,6 +468,10 @@ function extractAmount(ctx) {
     let accept = true;
     switch (c.kind) {
       case 'num':
+        // "500 80 nghìn" (giọng nói tách số) = 580 nghìn
+        if (last && last.kind === 'num' && last.digit && c.digit && !last.grouped && /^[1-9]00$/.test(String(last.v)) && c.len === 2 && c.v % 10 === 0 && c.v > 0) {
+          last.v += c.v; last.e = tok.e; run.e = tok.e; continue;
+        }
         if (last && last.kind === 'num') startNew = true; // "2 700k", "bảy hai"
         else if (c.digit && items.some((x) => x.kind === 'num' && !x.digit) && !(last && last.kind === 'big')) startNew = true;
         else if (last && (last.kind === 'cur' || last.kind === 'foreign')) startNew = true;
@@ -1387,4 +1395,31 @@ export function parseEntries(text, opts = {}) {
     if (!e.time && whole.time) e.time = whole.time;
   }
   return list;
+}
+
+/* ------------------------------------------------------------------ */
+/* Sửa lỗi số do bộ nhận giọng nói tự đổi chữ → số                     */
+/* ------------------------------------------------------------------ */
+/**
+ * Bộ nhận giọng nói (nhất là Safari iOS) hay ghi "ba triệu sáu" thành "3.000.006",
+ * "năm trăm tám mươi nghìn" thành "508.000". Hàm này:
+ *  - tự sửa số kiểu A.000.00B (không có khoản VND nào lẻ vài đồng như vậy): 3.000.006 → 3.600.000, 3.000.250 → 3.250.000;
+ *  - với số kiểu X0Y.000 (508.000) thì không tự sửa (có thể là thật) mà trả về gợi ý 580.000 để hỏi lại.
+ * → { text, fixes: [{ from, to }], suggest: [{ amount, alt }] }
+ */
+export function fixVoiceNumbers(text) {
+  const fixes = [], suggest = [];
+  let out = String(text || '').replace(/(^|[^\d.,])(\d{1,3})[.,]000[.,](\d{3})(?![\d.,])/g, (m, pre, a, tail) => {
+    const r = Number(tail);
+    if (!r) return m;
+    const d = String(r);
+    const to = Number(a) * 1e6 + r * 10 ** (6 - d.length);
+    fixes.push({ from: Number(a) * 1e6 + r, to });
+    return pre + String(to).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  });
+  out.replace(/(^|[^\d.,])([1-9])0([1-9])[.,]000(?![\d.,])/g, (m, pre, a, b) => {
+    suggest.push({ amount: Number(`${a}0${b}`) * 1000, alt: Number(`${a}${b}0`) * 1000 });
+    return m;
+  });
+  return { text: out, fixes, suggest };
 }

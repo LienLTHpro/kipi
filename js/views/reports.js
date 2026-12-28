@@ -11,7 +11,7 @@ import {
 import * as AN from '../analysis.js';
 import { dueDates as schedDueDates } from '../schedule.js';
 import * as PRE from '../data/presets.js';
-import { COPY as PRAISE_COPY, fill as fillCopy } from '../data/praise.js';
+import { COPY as PRAISE_COPY, fill as fillCopy, CELEBRATE_ENABLED } from '../data/praise.js';
 import { donut, bars, flowBars, trendLine, budgetBars, ring, stackBar, CAT_COLORS, OTHER_COLOR } from '../charts.js';
 
 const SEG = [['day', 'Ngày'], ['week', 'Tuần'], ['month', 'Tháng'], ['3m', '3T'], ['6m', '6T'], ['12m', '12T']];
@@ -164,6 +164,7 @@ export function render(root, ctx) {
   // ------------------------------------------------------------ Khối HTML
   /** Tổng kết kỳ trước (chạm → #/celebrate) + lưới 8 huy hiệu bậc + 3 huy hiệu chuỗi. Câu chữ: js/data/praise.js. */
   function celebrateHTML() {
+    if (!CELEBRATE_ENABLED) return '';
     if (!fn(store, 'badgeCollection') || !fn(store, 'periodSavings')) return '';
     const RC = PRAISE_COPY.reports;
     let last = null, col = null;

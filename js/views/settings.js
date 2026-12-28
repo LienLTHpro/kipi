@@ -5,7 +5,7 @@ import { formulaBarHTML } from './formulas.js';
 import { openCategoriesManager } from './category-editor.js';
 import { BRAND } from '../brand.js';
 import { data, ring, switchHTML, monthlyOf, download } from './pf-kit.js';
-import { COPY as PC } from '../data/praise.js';
+import { COPY as PC, CELEBRATE_ENABLED } from '../data/praise.js';
 
 const esc = escapeHTML;
 const VERSION = '2.3';
@@ -122,8 +122,8 @@ export function render(root, ctx) {
         <h2 class="section-title">Nhắc nhở & báo cáo</h2>
         <div class="card card--flush set-group">
           <div class="row set-row"><span class="row__icon set-ic" style="background:var(--warn-50)">🚦</span><span class="row__main"><span class="row__title">Cảnh báo hạn mức theo khoản</span><span class="row__sub">Báo khi tiền ăn, cafe, mua sắm… dùng 70% và 90%, mỗi mức 1 lần</span></span>${switchHTML('envAlerts', s.envAlerts !== false, 'Cảnh báo hạn mức theo khoản')}</div>
-          <div class="row set-row"><span class="row__icon set-ic" style="background:var(--accent-50)">🐷</span><span class="row__main"><span class="row__title">${esc(PC.settings.nudgeTitle)}</span><span class="row__sub">${esc(PC.settings.nudgeSub)}</span></span>${switchHTML('savingsNudge', s.savingsNudge !== false, PC.settings.nudgeTitle)}</div>
-          <div class="row set-row"><span class="row__icon set-ic" style="background:var(--accent-50)">🏅</span><span class="row__main"><span class="row__title">${esc(PC.settings.shareTitle)}</span><span class="row__sub">${esc(PC.settings.shareSub)}</span></span>${switchHTML('shareAmount', s.shareAmount !== false, PC.settings.shareTitle)}</div>
+          ${CELEBRATE_ENABLED ? `<div class="row set-row"><span class="row__icon set-ic" style="background:var(--accent-50)">🐷</span><span class="row__main"><span class="row__title">${esc(PC.settings.nudgeTitle)}</span><span class="row__sub">${esc(PC.settings.nudgeSub)}</span></span>${switchHTML('savingsNudge', s.savingsNudge !== false, PC.settings.nudgeTitle)}</div>` : ''}
+          ${CELEBRATE_ENABLED ? `<div class="row set-row"><span class="row__icon set-ic" style="background:var(--accent-50)">🏅</span><span class="row__main"><span class="row__title">${esc(PC.settings.shareTitle)}</span><span class="row__sub">${esc(PC.settings.shareSub)}</span></span>${switchHTML('shareAmount', s.shareAmount !== false, PC.settings.shareTitle)}</div>` : ''}
           ${row({ act: 'days-before', ic: icon('bell', 20), iconBg: 'b2-50', title: 'Báo trước hạn', sub: rem.daysBefore ? `${rem.daysBefore} ngày trước khi đến hạn` : 'Đúng ngày đến hạn' })}
           ${row({ act: 'go', ic: '📈', iconBg: 'b2-50', title: 'Thị trường hôm nay', sub: 'Lãi suất, vàng, tỷ giá, chứng khoán', extra: ' data-to="market"' })}
           ${row({ act: 'reports', ic: '📊', iconBg: 'b3-50', title: 'Báo cáo định kỳ', sub: repOn.length ? `Mỗi ${repOn.join(', ').toLowerCase()}` : 'Đang tắt' })}

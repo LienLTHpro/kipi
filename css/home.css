@@ -318,6 +318,7 @@
 .cap-amt__chips { justify-content: center; margin-bottom: var(--sp-2); }
 .cap-amt__chips[hidden] { display: none; }
 .cap-amt__chips .chip { font-variant-numeric: tabular-nums; }
+.cap-amt__ask { flex-basis: 100%; text-align: center; font-size: var(--fs-sm, 14px); color: var(--text-2, inherit); }
 .cap-match { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); margin: calc(-1 * var(--sp-1)) 0 var(--sp-3); }
 .cap-match[hidden] { display: none; }
 .cap-match__chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; max-width: 100%; padding: 0 var(--sp-3); border-radius: var(--r-pill);

@@ -6,7 +6,7 @@ import { upcomingOf, monthPlanOf, warningText, cautiousOf, inSplit, isBaseSrc } 
 import { marketTeaser } from './market.js';
 import * as SCH from '../schedule.js';
 import { incomeBaseOf } from '../data/presets.js';
-import { COPY as PRAISE_COPY, fill as fillCopy } from '../data/praise.js';
+import { COPY as PRAISE_COPY, fill as fillCopy, CELEBRATE_ENABLED } from '../data/praise.js';
 
 const WD = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 const pad = (n) => String(n).padStart(2, '0');
@@ -490,6 +490,7 @@ export function render(root, ctx) {
 
   // ---------------------------------------------------------------- dòng động lực tiết kiệm (SAVINGS_CELEBRATE_YCPT §4)
   function nudgeHTML(now) {
+    if (!CELEBRATE_ENABLED) return '';
     if (store.settings().savingsNudge === false || !has(store, 'savingsForecast')) return '';
     let f = null; try { f = store.savingsForecast(now); } catch (e) { console.warn('savingsForecast', e); }
     if (!f || f.dismissed || !f.info) return '';

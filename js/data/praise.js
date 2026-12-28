@@ -1,3 +1,6 @@
+// Tắt hiển thị tính năng khen tiết kiệm cho tới khi chủ sản phẩm duyệt câu chữ (28/12).
+export const CELEBRATE_ENABLED = false;
+
 // MỌI câu chữ của tính năng "Tổng kết kỳ ăn mừng tiết kiệm" (docs/ba/SAVINGS_CELEBRATE_YCPT.md) nằm ở file này, dạng dữ liệu dễ thay.
 // TRẠNG THÁI: BẢN NHÁP — lời khen lấy từ docs/ba/SAVINGS_PRAISE.md (chưa duyệt), team UX writing đang viết lại toàn bộ.
 // View và store KHÔNG viết cứng câu chữ: chỉ đọc PRAISE_TIERS, NO_SURPLUS_LINES, STREAK_BADGES, COPY và điền chỗ trống bằng fill().

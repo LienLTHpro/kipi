@@ -4,6 +4,10 @@
 import { money, moneyShort, dateLabel, dateVN, escapeHTML } from '../format.js';
 import { NECESSITY, MOODS, RELATIONS, ASK_WHO_CATS, LIKELY_RECURRING_CATS, VAGUE_NECESSITY_CATS, FREQS, SPREAD_HINT_CATS } from '../data/presets.js';
 import * as voice from '../voice.js';
+import { fixVoiceNumbers } from '../parser.js';
+
+// Số cần hỏi lại sau khi nghe (508.000 hay 580.000); đặt lại mỗi lần xử lý câu
+let voiceSuggest = [];
 import { attachMoneyInput } from '../money-input.js';
 import { duesOf } from './reports.js';
 
@@ -307,6 +311,9 @@ export function openCapture(ctx, mode = 'voice') {
   // ---------------- Hiểu câu → thẻ xác nhận ----------------
   let lastText = '', lastInput = 'text';
   async function process(text, input) {
+    // Giọng nói: sửa số bị bộ nhận dạng đổi sai (3.000.006 → 3.600.000), ghi nhớ số cần hỏi lại (508.000 hay 580.000)
+    voiceSuggest = [];
+    if (input === 'voice') { const fx = fixVoiceNumbers(text); text = fx.text; voiceSuggest = fx.suggest; }
     lastText = text; lastInput = input;
     const list = await understand(text, store);
     if (closed) return;
@@ -829,6 +836,18 @@ function renderConfirm(ctx, box, { draft, meta, raw, input, photo, missing, edit
   amtWrap.addEventListener('click', (e) => { if (e.target !== amt) amt.focus(); });
 
   function renderAmtChips() {
+    const vs = !answered.has('amount') && voiceSuggest.find((x) => x.amount === Number(draft.amount));
+    if (vs) {
+      amtChips.hidden = false;
+      amtChips.innerHTML = `<span class="cap-amt__ask">Bạn nói ${moneyShort(vs.alt)} hay ${moneyShort(vs.amount)}?</span>`
+        + [vs.alt, vs.amount].map((v) => `<button type="button" class="chip" data-v="${v}">${moneyShort(v)}</button>`).join('');
+      amtChips.querySelectorAll('[data-v]').forEach((c) => c.addEventListener('click', () => {
+        draft.amount = Number(c.dataset.v); answered.add('amount'); showAmount(); renderAmtChips();
+        amtWrap.classList.remove('is-pop'); void amtWrap.offsetWidth; amtWrap.classList.add('is-pop');
+        ui.vibrate(6); amountChanged();
+      }));
+      return;
+    }
     const show = (asks.includes('amount') && !answered.has('amount')) || (draft.amount && draft.amount < 1000);
     amtChips.hidden = !show;
     if (!show) { amtChips.innerHTML = ''; return; }
