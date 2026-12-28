@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "sample": false,
-  "generatedAt": "2026-12-27T12:28:43+07:00",
-  "date": "2026-12-27",
+  "generatedAt": "2026-12-28T12:57:06+07:00",
+  "date": "2026-12-28",
   "indicators": [
     {
       "id": "lai-suat-12t",
@@ -69,55 +69,59 @@
     {
       "id": "vnindex",
       "name": "VN-Index",
-      "value": null,
+      "value": 1574.34,
       "unit": "điểm",
-      "change": null,
-      "changePct": null,
-      "asOf": null,
+      "change": 1.2,
+      "changePct": 0.08,
+      "asOf": "2026-12-28T12:55:00+07:00",
       "source": {
-        "name": "HOSE",
-        "url": "https://www.hsx.vn/"
+        "name": "VNDirect",
+        "url": "https://dstock.vndirect.com.vn/"
       },
-      "note": "Chưa có nguồn dữ liệu công khai ổn định để tự cập nhật. Bấm nguồn để xem trên trang HOSE."
+      "note": "Điểm phiên gần nhất, thay đổi so với phiên trước. Số lấy qua VNDirect."
     },
     {
       "id": "vang-sjc",
       "name": "Vàng miếng SJC",
-      "value": null,
+      "value": 134400000,
       "unit": "VND/lượng",
+      "buy": 130400000,
+      "sell": 134400000,
       "change": null,
       "changePct": null,
-      "asOf": null,
+      "asOf": "2026-12-28T09:14:46+07:00",
       "source": {
-        "name": "SJC",
-        "url": "https://sjc.com.vn/"
+        "name": "PNJ",
+        "url": "https://www.pnj.com.vn/site/gia-vang"
       },
-      "note": "Hôm nay chưa lấy được giá từ SJC. Bấm nguồn để xem trực tiếp."
+      "note": "Giá vàng miếng SJC tại PNJ. Thay đổi so với bản ngày trước, theo giá bán ra."
     },
     {
       "id": "vang-nhan",
-      "name": "Vàng nhẫn SJC 99,99",
-      "value": null,
+      "name": "Vàng nhẫn 99,99 (PNJ)",
+      "value": 129500000,
       "unit": "VND/lượng",
+      "buy": 125000000,
+      "sell": 129500000,
       "change": null,
       "changePct": null,
-      "asOf": null,
+      "asOf": "2026-12-28T09:14:46+07:00",
       "source": {
-        "name": "SJC",
-        "url": "https://sjc.com.vn/"
+        "name": "PNJ",
+        "url": "https://www.pnj.com.vn/site/gia-vang"
       },
-      "note": "Hôm nay chưa lấy được giá từ SJC. Bấm nguồn để xem trực tiếp."
+      "note": "Giá Nhẫn Trơn PNJ 999.9 tại PNJ. Thay đổi so với bản ngày trước, theo giá bán ra."
     },
     {
       "id": "usd-vnd",
       "name": "USD/VND (Vietcombank bán ra)",
-      "value": 26100,
+      "value": 26070,
       "unit": "VND/USD",
-      "buy": 25690,
-      "sell": 26100,
-      "change": 0,
-      "changePct": 0,
-      "asOf": "2026-12-27T12:27:15+07:00",
+      "buy": 25660,
+      "sell": 26070,
+      "change": -30,
+      "changePct": -0.11,
+      "asOf": "2026-12-28T12:52:01+07:00",
       "source": {
         "name": "Vietcombank",
         "url": "https://www.vietcombank.com.vn/vi-VN/KHCN/Cong-cu-tien-ich/Ty-gia"
@@ -127,112 +131,112 @@
     {
       "id": "btc",
       "name": "Bitcoin (BTC)",
-      "value": 49187,
+      "value": 48337,
       "unit": "USD",
-      "change": 249.58,
-      "changePct": 0.51,
-      "asOf": "2026-12-27T12:28:28+07:00",
+      "change": -886.01,
+      "changePct": -1.8,
+      "asOf": "2026-12-28T12:56:41+07:00",
       "source": {
         "name": "CoinGecko",
         "url": "https://www.coingecko.com/"
       },
-      "note": "Biến động 24 giờ. Khoảng 1.278 triệu đồng."
+      "note": "Biến động 24 giờ. Khoảng 1.252 triệu đồng."
     },
     {
       "id": "eth",
       "name": "Ethereum (ETH)",
-      "value": 1576.89,
+      "value": 1554.43,
       "unit": "USD",
-      "change": 18.24,
-      "changePct": 1.17,
-      "asOf": "2026-12-27T12:28:28+07:00",
+      "change": -23.19,
+      "changePct": -1.47,
+      "asOf": "2026-12-28T12:56:41+07:00",
       "source": {
         "name": "CoinGecko",
         "url": "https://www.coingecko.com/"
       },
-      "note": "Biến động 24 giờ. Khoảng 41 triệu đồng."
+      "note": "Biến động 24 giờ. Khoảng 40 triệu đồng."
     }
   ],
   "news": [
     {
-      "title": "Đồ chơi AI bội thu ở Trung Quốc",
-      "summary": null,
-      "category": "kinh-te",
-      "source": {
-        "name": "VnExpress",
-        "url": "https://vnexpress.net/do-choi-ai-boi-thu-o-trung-quoc-5160641.html"
-      },
-      "publishedAt": "2026-12-27T11:48:13+07:00"
-    },
-    {
-      "title": "Hai ngân hàng đầu tiên được cấp phép ở trung tâm tài chính",
-      "summary": null,
-      "category": "kinh-te",
-      "source": {
-        "name": "VnExpress",
-        "url": "https://vnexpress.net/hai-ngan-hang-dau-tien-duoc-cap-phep-o-trung-tam-tai-chinh-5160651.html"
-      },
-      "publishedAt": "2026-12-27T11:07:31+07:00"
-    },
-    {
-      "title": "Tin tức sáng 27-12: Một doanh nghiệp bất động sản chi hơn 11.000 tỉ đồng mua lại trái phiếu trước hạn",
+      "title": "HoSE chính thức quy tụ 712 cổ phiếu, vốn hóa thị trường tương đương 63% GDP",
       "summary": null,
       "category": "chung-khoan",
       "source": {
         "name": "Tuổi Trẻ",
-        "url": "https://tuoitre.vn/tin-tuc-sang-27-12-mot-doanh-nghiep-bat-dong-san-chi-hon-11000-ti-dong-mua-lai-trai-phieu-truoc-han-100261226164044347.htm"
+        "url": "https://tuoitre.vn/hose-chinh-thuc-quy-tu-712-co-phieu-von-hoa-thi-truong-tuong-duong-63-gdp-100261228110357321.htm"
       },
-      "publishedAt": "2026-12-27T11:01:00+07:00"
+      "publishedAt": "2026-12-28T18:35:00+07:00"
     },
     {
-      "title": "Vàng có thể trở lại mốc 5.000 USD/ounce năm 2027: Vì sao các ngân hàng lớn vẫn đặt cược vào kim loại quý?",
-      "summary": null,
-      "category": "vang",
-      "source": {
-        "name": "CafeF",
-        "url": "https://cafef.vn/vang-co-the-tro-lai-moc-5000-usd-ounce-nam-2027-vi-sao-cac-ngan-hang-lon-van-dat-cuoc-vao-kim-loai-quy-188261227093218503.chn"
-      },
-      "publishedAt": "2026-12-27T10:59:00+07:00"
-    },
-    {
-      "title": "Công ty vận tải đường sắt đặt mục tiêu doanh thu hơn 6.300 tỷ đồng: Áp lực tăng trưởng trong cuộc đua logistics",
+      "title": "Cả nước gần đạt mục tiêu 1 triệu căn nhà ở xã hội, người dân vẫn khó mua",
       "summary": null,
       "category": "kinh-te",
       "source": {
-        "name": "CafeF",
-        "url": "https://cafef.vn/cong-ty-van-tai-duong-sat-dat-muc-tieu-doanh-thu-hon-6300-ty-dong-ap-luc-tang-truong-trong-cuoc-dua-logistics-188261227093546932.chn"
+        "name": "Tuổi Trẻ",
+        "url": "https://tuoitre.vn/ca-nuoc-gan-dat-muc-tieu-1-trieu-can-nha-o-xa-hoi-nguoi-dan-van-kho-mua-10026122708141721.htm"
       },
-      "publishedAt": "2026-12-27T09:35:00+07:00"
+      "publishedAt": "2026-12-28T18:32:00+07:00"
     },
     {
-      "title": "Lưu ý việc cổ phiếu 'chuyển nhà'",
+      "title": "Giá xăng E10 RON95, dầu diesel mức V do Petrolimex, PV Oil, Saigon Petro... bán ra sao?",
+      "summary": null,
+      "category": "kinh-te",
+      "source": {
+        "name": "Tuổi Trẻ",
+        "url": "https://tuoitre.vn/gia-xang-e10ron95-dau-diesel-muc-v-do-petrolimex-pv-oil-saigon-petro-ban-ra-sao-100261228100936622.htm"
+      },
+      "publishedAt": "2026-12-28T18:01:00+07:00"
+    },
+    {
+      "title": "299 mã cổ phiếu sàn HNX chính thức chuyển sang HoSE",
       "summary": null,
       "category": "chung-khoan",
       "source": {
         "name": "CafeF",
-        "url": "https://cafef.vn/luu-y-viec-co-phieu-chuyen-nha-188261227092925136.chn"
+        "url": "https://cafef.vn/299-ma-co-phieu-san-hnx-chinh-thuc-chuyen-sang-hose-188261228112910066.chn"
       },
-      "publishedAt": "2026-12-27T09:29:00+07:00"
+      "publishedAt": "2026-12-28T12:11:00+07:00"
     },
     {
-      "title": "Green SM tích hợp dịch vụ gọi xe trên VNeID",
+      "title": "Thế Giới Di Động của ông Nguyễn Đức Tài tuyển đúng 1 người làm công việc đặc biệt, 2 lần nhấn mạnh phải \"kín đáo\"",
+      "summary": null,
+      "category": "kinh-te",
+      "source": {
+        "name": "CafeF",
+        "url": "https://cafef.vn/the-gioi-di-dong-cua-ong-nguyen-duc-tai-tuyen-dung-1-nguoi-lam-cong-viec-dac-biet-2-lan-nhan-manh-phai-kin-dao-188261228113704429.chn"
+      },
+      "publishedAt": "2026-12-28T11:37:00+07:00"
+    },
+    {
+      "title": "Núi tiền \"khổng lồ\" đang chờ thời điểm đổ bộ thị trường chứng khoán",
+      "summary": null,
+      "category": "chung-khoan",
+      "source": {
+        "name": "CafeF",
+        "url": "https://cafef.vn/nui-tien-khong-lo-dang-cho-thoi-diem-do-bo-thi-truong-chung-khoan-188261228101716131.chn"
+      },
+      "publishedAt": "2026-12-28T10:18:00+07:00"
+    },
+    {
+      "title": "Sun PhuQuoc Airways khai thác đường bay thẳng Phú Quốc - Astana",
       "summary": null,
       "category": "kinh-te",
       "source": {
         "name": "VnExpress",
-        "url": "https://vnexpress.net/green-sm-tich-hop-dich-vu-goi-xe-tren-vneid-5160628.html"
+        "url": "https://vnexpress.net/sun-phuquoc-airways-khai-thac-duong-bay-thang-phu-quoc-astana-5159648.html"
       },
-      "publishedAt": "2026-12-27T09:00:00+07:00"
+      "publishedAt": "2026-12-28T10:15:00+07:00"
     },
     {
-      "title": "Phân tích kỹ thuật chứng khoán Việt Nam: Tuần 28-31/12/2026",
+      "title": "Tuần 28-31/12/2026: 10 cổ phiếu nóng dưới góc nhìn PTKT của Vietstock",
       "summary": null,
       "category": "chung-khoan",
       "source": {
         "name": "Vietstock",
-        "url": "http://vietstock.vn/2026/12/phan-tich-ky-thuat-chung-khoan-viet-nam-tuan-28-31122026-585-1527921.htm"
+        "url": "http://vietstock.vn/2026/12/tuan-28-31122026-10-co-phieu-nong-duoi-goc-nhin-ptkt-cua-vietstock-585-1527923.htm"
       },
-      "publishedAt": "2026-12-27T07:30:00+07:00"
+      "publishedAt": "2026-12-28T10:00:00+07:00"
     }
   ],
   "weekly": {
