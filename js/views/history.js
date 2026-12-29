@@ -29,7 +29,19 @@ export function render(root, ctx) {
   const { store, ui } = ctx;
   const P = ctx.params || {};
   const now = new Date();
-  if (state.month === null) state.month = ymOf(now);
+  // PERIOD_REVIEW_YCPT §5: tháng ở Lịch sử là tháng chi tiêu (từ ngày nhận lương nếu có), khớp Trang chủ và Báo cáo
+  const payday = fn(store, 'payCycleDay') && fn(store, 'budgetPeriod') ? Number(store.payCycleDay()) || 0 : 0;
+  const todayS = `${ymOf(now)}-${pad(now.getDate())}`;
+  const curKey = payday && fn(store, 'periodKeyOf') ? store.periodKeyOf(todayS) : ymOf(now);
+  const rangeOf = (ym) => (payday ? store.budgetPeriod(ym) : { from: ym + '-01', to: lastDay(ym) });
+  const dmS = (x) => `${Number(x.slice(8, 10))}/${Number(x.slice(5, 7))}`;
+  const monthChip = (m) => {
+    const y = m.slice(0, 4), mo = Number(m.slice(5)), same = y === curKey.slice(0, 4);
+    if (!payday) return same ? 'Tháng ' + mo : 'T' + mo + '/' + y;
+    const r = rangeOf(m);
+    return `T${mo}${same ? '' : '/' + y} · ${dmS(r.from)}–${dmS(r.to)}`;
+  };
+  if (state.month === null) state.month = curKey;
   // Params từ link (báo cáo, gợi ý) ghi đè bộ lọc trong phiên
   if (Object.keys(P).some((k) => ['cat', 'month', 'from', 'to', 'type', ...FILTER_KEYS].includes(k))) {
     Object.assign(state, { cat: '', from: '', to: '', member: '', necessity: '', place: '', tag: '', account: '', missing: '' });
@@ -42,7 +54,7 @@ export function render(root, ctx) {
   state.limit = PAGE;
   if (P.review) return renderReview(root, ctx, ['forWho', 'category'].includes(P.missing) ? P.missing : 'necessity');
 
-  const months = monthsBack(12, now);
+  const months = monthsBack(12, new Date(Number(curKey.slice(0, 4)), Number(curKey.slice(5)) - 1, 1));
   const sel = new Set(); // chọn nhiều
   root.classList.add('hi');
   root.innerHTML = `
@@ -62,7 +74,7 @@ export function render(root, ctx) {
     </div>
     <div class="chips hi-active" data-active hidden></div>
     <div class="chips chips--scroll hi-months" role="group" aria-label="Chọn tháng">
-      ${months.map((m) => `<button class="chip" data-month="${m}">${m.slice(0, 4) === String(now.getFullYear()) ? 'Tháng ' + Number(m.slice(5)) : 'T' + Number(m.slice(5)) + '/' + m.slice(0, 4)}</button>`).join('')}
+      ${months.map((m) => `<button class="chip" data-month="${m}">${esc(monthChip(m))}</button>`).join('')}
       <button class="chip" data-month="">Mọi lúc</button>
     </div>
     <div class="hi-body" aria-live="polite"></div>
@@ -109,7 +121,7 @@ export function render(root, ctx) {
     const q = fold(state.q.trim());
     const opts = {};
     if (state.from && state.to) { opts.from = state.from; opts.to = state.to; }
-    else if (state.month) { opts.from = state.month + '-01'; opts.to = lastDay(state.month); }
+    else if (state.month) { const r = rangeOf(state.month); opts.from = r.from; opts.to = r.to; }
     if (state.cat) opts.categoryId = state.cat;
     // lọc loại tại chỗ: "Để dành" gồm cả dữ liệu cũ chi + tiet-kiem, "Chi" không gồm để dành
     let txs = store.transactions(opts);
@@ -197,6 +209,7 @@ export function render(root, ctx) {
         ${state.type === 'de-danh' || state.type === 'chi' ? '' : `<div class="kpi"><span class="kpi__label">Đã thu</span><span class="kpi__value num amt-thu">+${esc(money(income))}</span></div>`}
         ${savedT && state.type !== 'chi' && state.type !== 'thu' ? `<div class="kpi"><span class="kpi__label">Để dành</span><span class="kpi__value num amt-save">→${esc(money(savedT))}</span></div>` : ''}
       </div>
+      ${state.month && !state.from ? `<a class="hi-sumlink" href="#/reports?period=month&ym=${esc(state.month)}">Xem tổng kết tháng <span aria-hidden="true">›</span></a>` : ''}
       ${needReview ? `<a class="btn btn--soft btn--block hi-review-cta" href="#/history?review=1&missing=${state.missing}">Dọn sổ nhanh ${needReview} khoản</a>` : ''}
       ${groups.map((g) => `<section class="hi-day">
         <h2 class="hi-day__head"><span>${esc(dateLabel(g.date, now))}</span>${dayHead(g.date)}</h2>
@@ -374,7 +387,7 @@ export function render(root, ctx) {
     else if (t.dataset.month !== undefined) { state.month = t.dataset.month; state.from = state.to = ''; state.limit = PAGE; draw(); }
     else if (t.hasAttribute('data-catbtn')) { if (state.cat) { state.cat = ''; draw(); } else openCatSheet(); }
     else if (t.hasAttribute('data-filterbtn')) openFilterSheet();
-    else if (t.dataset.clear) { if (t.dataset.clear === 'range') { state.from = state.to = ''; state.month = ymOf(now); } else state[t.dataset.clear] = ''; draw(); }
+    else if (t.dataset.clear) { if (t.dataset.clear === 'range') { state.from = state.to = ''; state.month = curKey; } else state[t.dataset.clear] = ''; draw(); }
     else if (t.hasAttribute('data-more')) { state.limit += PAGE; draw(); }
     else if (t.hasAttribute('data-reset')) { Object.assign(state, { q: '', type: '', cat: '', from: '', to: '', member: '', necessity: '', place: '', tag: '', account: '', missing: '', month: ymOf(now), limit: PAGE }); input.value = ''; draw(); }
     else if (t.hasAttribute('data-capture')) ui.emit('capture:open', 'voice');

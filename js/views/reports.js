@@ -1,12 +1,13 @@
 // Báo cáo bản 2 — một việc chính: "hiểu tiền đi đâu và nên làm gì".
 // Mặc định chỉ hiện: chọn kỳ · hero (số đã chi + câu kết luận) · 1 donut theo chiều · 3 gợi ý hàng đầu.
 // Phần còn lại thu gọn (<details>), biểu đồ trong đó chỉ vẽ khi mở.
-// Params: #/reports?period=month|week|day|3m|6m|9m|12m&offset=0|-1|-2…&dim=cat|member|necessity|place|saving|goals|cashflow
+// Params: #/reports?period=week|month|quarter|half|year|day|3m|6m|9m|12m&offset=0|-1|-2…&ym=YYYY-MM (tháng chi tiêu)&dim=cat|member|necessity|place|saving|goals|cashflow
+// 2.11.0 (PERIOD_REVIEW_YCPT): thanh kỳ Tuần · Tháng · Quý · 6 tháng · Năm, khối Tổng kết + Điểm chính ở đầu, Năm có "Bức tranh tài chính năm".
 import { money, moneyShort, dateLabel, escapeHTML as esc } from '../format.js';
 import {
   periodRange, shiftAnchor, summarize, covers, insights, suggestCuts, benchmarks, review, bucketUsage, ymd, toDate, toData,
   byMember, byNecessity, byPlace, coverage, cashflow, netWorth, emergencyMonths, goalProgress, whatIf, budgetStatus, NECESSITY_LABEL,
-  prevCompareRange, otherShare, isSavingBucket, keptNote, spreadMonthsOf,
+  prevCompareRange, otherShare, isSavingBucket, keptNote, spreadMonthsOf, periodReview,
 } from '../analysis.js';
 import * as AN from '../analysis.js';
 import { dueDates as schedDueDates } from '../schedule.js';
@@ -14,10 +15,13 @@ import * as PRE from '../data/presets.js';
 import { COPY as PRAISE_COPY, fill as fillCopy, CELEBRATE_ENABLED } from '../data/praise.js';
 import { donut, bars, flowBars, trendLine, budgetBars, ring, stackBar, CAT_COLORS, OTHER_COLOR } from '../charts.js';
 
-const SEG = [['day', 'Ngày'], ['week', 'Tuần'], ['month', 'Tháng'], ['3m', '3T'], ['6m', '6T'], ['12m', '12T']];
+const SEG = [['week', 'Tuần'], ['month', 'Tháng'], ['quarter', 'Quý'], ['half', '6 tháng'], ['year', 'Năm']];
 const DIMS = [['cat', 'Hạng mục'], ['member', 'Người'], ['necessity', 'Mức cần thiết'], ['place', 'Nơi chi'], ['saving', 'Để dành']];
 const ON_BAR = SEG.map(([k]) => k);
-const MORE_KINDS = [['9m', '9 tháng gần nhất'], ['3m', '3 tháng'], ['6m', '6 tháng'], ['12m', '12 tháng']].filter(([k]) => !ON_BAR.includes(k)); // NT-31
+const MORE_KINDS = [['day', 'Ngày'], ['3m', '3 tháng gần nhất'], ['6m', '6 tháng gần nhất'], ['9m', '9 tháng gần nhất'], ['12m', '12 tháng gần nhất']].filter(([k]) => !ON_BAR.includes(k)); // NT-31
+const MORE_SHORT = { day: 'Ngày', '3m': '3T', '6m': '6T', '9m': '9T', '12m': '12T' };
+const BACK_NOW = { day: 'Về hôm nay', week: 'Về tuần này', month: 'Về tháng này', quarter: 'Về quý này', half: 'Về 6 tháng này', year: 'Về năm nay' };
+const KINDS = ['day', 'week', 'month', 'quarter', 'half', 'year', '3m', '6m', '9m', '12m'];
 const OTHER_MAX = 0.15; // NT-31: "Chi khác" > 15% chi tiêu thì nhắc gắn lại
 const NEC_COLOR = { 'thiet-yeu': 'var(--b1)', 'nen-co': 'var(--b2)', 'mong-muon': 'var(--b4)', 'boc-dong': 'var(--b5)', unknown: OTHER_COLOR };
 const NEC_ICON = { 'thiet-yeu': '🟢', 'nen-co': '🔵', 'mong-muon': '🟡', 'boc-dong': '🔴', unknown: '❔' };
@@ -29,14 +33,23 @@ const KIND_ICON = { warn: '!', good: '✓', tip: '💡' };
 const SHOW_INS = 3;
 
 const pctTxt = (r) => `${Math.round(r * 100)}%`;
+const lower1 = (x) => String(x || '').charAt(0).toLowerCase() + String(x || '').slice(1);
+const dmS = (s) => `${Number(s.slice(8, 10))}/${Number(s.slice(5, 7))}`;
 const fn = (o, k) => typeof o?.[k] === 'function';
 
 export function render(root, ctx) {
   const { store, ui } = ctx;
   const P = ctx.params || {};
-  if (P.period && ['day', 'week', 'month', '3m', '6m', '9m', '12m'].includes(P.period)) { state.kind = P.period; state.offset = 0; }
+  if (P.period && KINDS.includes(P.period)) { state.kind = P.period; state.offset = 0; }
   // NT-18: #/reports?period=week&offset=-1 mở đúng tuần trước (số nguyên ≤ 0)
   if (P.offset != null && P.offset !== '') { const o = Math.trunc(Number(P.offset)); if (Number.isFinite(o) && o <= 0) state.offset = Math.max(-120, o); }
+  // PERIOD_REVIEW_YCPT §5: từ Lịch sử "Xem tổng kết tháng" → #/reports?period=month&ym=YYYY-MM (tháng chi tiêu)
+  if (/^\d{4}-\d{2}$/.test(P.ym || '')) {
+    state.kind = 'month';
+    const k0 = typeof store.periodKeyOf === 'function' ? store.periodKeyOf(ymd(new Date())) : ymd(new Date()).slice(0, 7);
+    const diff = (Number(P.ym.slice(0, 4)) - Number(k0.slice(0, 4))) * 12 + (Number(P.ym.slice(5)) - Number(k0.slice(5)));
+    state.offset = Math.max(-120, Math.min(0, diff));
+  }
   if (P.dim && DIMS.some(([k]) => k === P.dim)) state.dim = P.dim;
   if (P.dim === 'goals') state.open.add('assets');
   if (P.dim === 'cashflow') { state.open.add('cashflow'); state.kind = 'month'; state.offset = 0; }
@@ -55,15 +68,18 @@ export function render(root, ctx) {
       const k0 = store.periodKeyOf(today);
       const [y, m] = k0.split('-').map(Number);
       const key = (i) => { const d = new Date(y, m - 1 + i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
-      const cur = store.budgetPeriod(key(state.offset)), prv = store.budgetPeriod(key(state.offset - 1));
-      R = { kind: 'month', from: cur.from, to: cur.to, label: cur.label, prevFrom: prv.from, prevTo: prv.to, prevLabel: 'kỳ lương trước', months: 1, payday: cur.payday };
+      const cur = store.budgetPeriod(key(state.offset)), prv = store.budgetPeriod(key(state.offset - 1)), yo = store.budgetPeriod(key(state.offset - 12));
+      const [cy, cm] = key(state.offset).split('-').map(Number);
+      // COPY_FINAL: dùng chữ "tháng" thay "kỳ lương"; khoảng ngày cụ thể chỉ ở tiêu đề
+      R = { kind: 'month', from: cur.from, to: cur.to, label: `Tháng ${dmS(cur.from)}–${dmS(cur.to)}`, sub: `Tháng chi tiêu ${cm}/${cy}`,
+        prevFrom: prv.from, prevTo: prv.to, prevLabel: 'tháng trước', yoyFrom: yo.from, yoyTo: yo.to, yoyLabel: `tháng ${cm}/${cy - 1}`, months: 1, payday: cur.payday, ym: key(state.offset) };
     }
     const now = R.to < today ? new Date(toDate(R.to).setHours(21)) : realNow; // kỳ đã qua → "bây giờ" là cuối kỳ
     return { R, now, today, realNow };
   }
 
   function draw() {
-    const { R, now, today } = period();
+    const { R, now, today, realNow } = period();
     const D = toData(store);
     const all = store.transactions();
     mounted = {};
@@ -76,10 +92,14 @@ export function render(root, ctx) {
     prev.label = PR.partial && PR.untilDay ? `${R.prevLabel}, tới ngày ${PR.untilDay}` : (PR.partial ? `cùng kỳ ${R.prevLabel}` : R.prevLabel);
     if (!covers(all, R.prevFrom)) { prev.expense = 0; prev.income = 0; }
     const isCurrent = today >= R.from && today <= R.to;
+    // PERIOD_REVIEW_YCPT §3: khối Tổng kết của mốc
+    let rv = null;
+    try { rv = periodReview({ store: D, R, now: realNow }); } catch (e) { console.warn('periodReview', e); }
 
     let html = headHTML(true) + navHTML(R) + learnHTML();
     if (!cur.count) {
-      html += heroHTML(cur, prev, R, null);
+      html += heroHTML(cur, prev, R, null, rv);
+      if (rv?.dataNote && R.months > 1) html += `<p class="rp-sum__note rp-sum__note--solo">${esc(rv.dataNote)}</p>`;
       html += `<div class="card rp-empty-period"><div class="empty"><div class="empty__art" aria-hidden="true">🗓️</div>
         <h3>Kỳ này chưa có khoản nào</h3><p>Chuyển sang kỳ khác hoặc ghi thêm khoản mới nhé.</p>
         <button class="btn btn--soft btn--sm" data-capture>Ghi một khoản</button></div></div>`;
@@ -88,7 +108,9 @@ export function render(root, ctx) {
 
     const insPeriod = state.kind === 'day' ? 'week' : state.kind;
     const ins = insights({ store: D, now, period: insPeriod });
-    html += heroHTML(cur, prev, R, ins[0]);
+    html += heroHTML(cur, prev, R, ins[0], rv);
+    html += sumHTML(rv, R);
+    if (R.kind === 'year' && rv?.year) html += yearHTML(rv);
 
     // NT-31: "Chi khác" + chưa có hạng mục quá nhiều → mời gắn lại (mở Dọn sổ ở chế độ hạng mục)
     const oth = otherShare({ store: D, from: R.from, to: R.to });
@@ -196,7 +218,7 @@ export function render(root, ctx) {
     return `<header class="page-head"><h1>Báo cáo</h1>
         ${withShare ? `<button class="icon-btn" data-share aria-label="Chia sẻ báo cáo">${ui.icon('share', 20)}</button>` : ''}</header>
       <div class="segmented rp-seg" role="group" aria-label="Chọn kỳ báo cáo">${segs}
-        <button data-more aria-pressed="${more}" aria-label="Kỳ khác">${more ? esc(state.kind.replace('m', 'T')) : '···'}</button></div>`;
+        <button data-more aria-pressed="${more}" aria-label="Kỳ khác">${more ? esc(MORE_SHORT[state.kind] || '···') : '···'}</button></div>`;
   }
   /** PAYCYCLE_YCPT §5: dòng nhẹ "đang học thói quen" (60 ngày đầu / tới khi đủ 2 kỳ trọn). */
   function learnHTML() {
@@ -210,7 +232,7 @@ export function render(root, ctx) {
   function navHTML(R) {
     return `<div class="rp-nav">
       <button class="icon-btn" data-step="-1" aria-label="Kỳ trước">${ui.icon('back', 20)}</button>
-      <div class="rp-nav__label"><strong>${esc(R.label)}</strong>${state.offset === 0 ? '<span>Kỳ hiện tại</span>' : `<button class="rp-nav__today" data-today>Về kỳ hiện tại</button>`}</div>
+      <div class="rp-nav__label"><strong>${esc(R.label)}</strong>${state.offset === 0 ? `<span>${R.sub ? esc(R.sub) + ' · đang diễn ra' : 'Đang diễn ra'}</span>` : `${R.sub ? `<span>${esc(R.sub)}</span>` : ''}<button class="rp-nav__today" data-today>${esc(BACK_NOW[state.kind] || 'Về hiện tại')}</button>`}</div>
       <button class="icon-btn" data-step="1" aria-label="Kỳ sau" ${state.offset < 0 ? '' : 'disabled'}>${ui.icon('chevron', 20)}</button>
     </div>`;
   }
@@ -230,14 +252,13 @@ export function render(root, ctx) {
     const up = p > 0;
     return `<span class="badge ${up ? 'badge--over' : 'badge--ok'} rp-delta"><span aria-hidden="true">${up ? '▲' : '▼'}</span> ${Math.abs(p)}% so với ${esc(label)}</span>`;
   }
-  /** Câu kết luận 1–2 dòng: số chi + tỉ lệ giữ lại + điều nên chú ý nhất (insight priority cao nhất). */
-  function conclusion(cur, R, topIns) {
-    const lbl = { day: 'Hôm nay', week: 'Tuần này', month: 'Tháng này' }[R.kind] || `${R.months} tháng qua`;
+  /** Câu kết luận 1–2 dòng: số chi + để dành được (thu − chi) + điều nên chú ý nhất (insight priority cao nhất). */
+  function conclusion(cur, R, topIns, rv) {
+    const lbl = { day: 'Hôm nay', week: 'Tuần này', month: 'Tháng này', quarter: 'Quý này', half: '6 tháng này', year: 'Năm nay' }[R.kind] || `${R.months} tháng qua`;
     const head = state.offset === 0 ? lbl : R.label;
     let s = `${head} chi ${moneyShort(cur.expense)}`;
-    // NT-31: tỉ lệ giữ lại ghi rõ phần đã để dành, khớp KPI "Để dành"
-    if (cur.savingRate != null && cur.savingRate >= 0) s += `, giữ lại ${pctTxt(cur.savingRate)}${keptNote(cur.income - cur.consumeSpread, cur.saved)}`;
-    else if (cur.saved > 0) s += `, để dành ${moneyShort(cur.saved)}`;
+    if (rv && rv.income > 0) s += rv.kept >= 0 ? `, để dành được ${moneyShort(rv.kept)} (${pctTxt(rv.rate)} thu nhập)` : `, chi vượt thu ${moneyShort(-rv.kept)}`;
+    else if (cur.saved > 0) s += `, đã chuyển ${moneyShort(cur.saved)} vào mục tiêu`;
     s += '.';
     if (topIns && topIns.id !== 'too-little' && topIns.priority >= 40) s += ` Nên chú ý nhất: ${/^Hũ /.test(topIns.title) ? 'h' + topIns.title.slice(1) : topIns.title}.`;
     return s;
@@ -251,20 +272,93 @@ export function render(root, ctx) {
     const more = list.length > 1 ? ` và ${list.length - 1} khoản đóng theo kỳ khác` : '';
     return `<p class="rp-hero__sub">Gồm ${esc(per(list[0]))}${esc(more)}.</p>`;
   }
-  function heroHTML(cur, prev, R, topIns) {
-    // H1.4: KPI hàng 3 là "Đã thu · Để dành · Tỉ lệ tiết kiệm". Đã chi là tiền mặt thật (không chia đều).
-    return `<section class="card card--hero rp-hero" aria-label="Tổng quan kỳ">
-      <div class="rp-hero__label">Đã chi</div>
+  function heroHTML(cur, prev, R, topIns, rv) {
+    // 2.11.0: thẻ Tổng kết của mốc. Số to duy nhất "Đã chi"; 3 số: Đã thu · Để dành được (thu − chi) · Tỉ lệ để dành.
+    const hasInc = rv ? rv.income > 0 : cur.income > 0;
+    const kept = rv ? rv.kept : cur.income - cur.consume;
+    const rate = rv ? rv.rate : cur.savingRate;
+    return `<section class="card card--hero rp-hero" aria-label="Tổng kết ${esc(R.label)}">
+      <div class="rp-hero__top"><span class="badge badge--gold">Tổng kết</span><span class="rp-hero__label">Đã chi</span></div>
       <div class="rp-hero__value num">${esc(money(cur.expense))}</div>
       ${delta(cur.expense, prev.expense, prev.label || R.prevLabel)}
       ${spreadNote(cur)}
       <div class="kpi-row rp-hero__kpis">
-        <div class="kpi"><span class="kpi__label">Đã thu</span><span class="kpi__value num">${cur.income > 0 ? esc(moneyShort(cur.income)) : '—'}</span></div>
-        <div class="kpi"><span class="kpi__label">Để dành</span><span class="kpi__value num rp-hero__saved">${cur.saved > 0 ? '→' + esc(moneyShort(cur.saved)) : '—'}</span></div>
-        <div class="kpi"><span class="kpi__label">Tỉ lệ tiết kiệm</span><span class="kpi__value num">${cur.savingRate == null ? '—' : pctTxt(cur.savingRate)}</span></div>
+        <div class="kpi"><span class="kpi__label">Đã thu</span><span class="kpi__value num">${hasInc ? esc(moneyShort(rv ? rv.income : cur.income)) : '—'}</span></div>
+        <div class="kpi"><span class="kpi__label">Để dành được</span><span class="kpi__value num ${hasInc && kept >= 0 ? 'rp-hero__saved' : ''}">${hasInc ? esc(moneyShort(kept)) : '—'}</span></div>
+        <div class="kpi"><span class="kpi__label">Tỉ lệ để dành</span><span class="kpi__value num">${rate == null || !hasInc ? '—' : pctTxt(rate)}</span></div>
       </div>
+      ${cur.count && !hasInc ? `<p class="rp-hero__sub">Chưa ghi khoản thu nào trong ${esc(lower1(R.label))}, nên chưa tính được phần để dành.</p>` : ''}
       ${cur.refunds > 0 ? `<p class="rp-hero__sub">Không tính ${esc(moneyShort(cur.refunds))} tiền chia được trả lại vào thu nhập.</p>` : ''}
-      ${cur.count ? `<p class="rp-hero__lead">${esc(conclusion(cur, R, topIns))}</p>` : ''}
+      ${cur.count ? `<p class="rp-hero__lead">${esc(conclusion(cur, R, topIns, rv))}</p>` : ''}
+    </section>`;
+  }
+  /** Điểm chính của mốc (PERIOD_REVIEW_YCPT §3): so sánh, 3 khoản lớn nhất, tăng/giảm, tháng chi nhiều nhất, số tháng có dư, mục tiêu. */
+  function sumHTML(rv, R) {
+    if (!rv || !rv.count) return '';
+    const li = (ic, html) => `<li><span class="rp-sum__ic" aria-hidden="true">${ic}</span><span>${html}</span></li>`;
+    const cmpTxt = (c) => {
+      const parts = [];
+      if (c.expensePct != null) parts.push(c.expensePct === 0 ? 'chi bằng' : `chi ${c.expensePct > 0 ? 'tăng' : 'giảm'} <b>${Math.abs(c.expensePct)}%</b>`);
+      if (rv.income > 0 && c.income > 0 && Math.abs(c.keptDiff) >= 50000) parts.push(`để dành được ${c.keptDiff > 0 ? 'nhiều' : 'ít'} hơn <b>${esc(moneyShort(Math.abs(c.keptDiff)))}</b>`);
+      return parts.join(', ');
+    };
+    const rows = [];
+    if (rv.prev) { const t = cmpTxt(rv.prev); if (t) rows.push(li('↔️', `So với ${esc(rv.prev.label)}${rv.partial ? ' (cùng số ngày)' : ''}: ${t}.`)); }
+    if (rv.yoy) { const t = cmpTxt(rv.yoy); if (t) rows.push(li('📅', `So với cùng kỳ ${esc(rv.yoy.label)}: ${t}.`)); }
+    if (rv.up) rows.push(li('🔺', `Tăng nhiều nhất: <b>${esc(rv.up.name)}</b>, thêm ${esc(moneyShort(rv.up.diff))}.`));
+    if (rv.down) rows.push(li('🔻', `Giảm nhiều nhất: <b>${esc(rv.down.name)}</b>, bớt ${esc(moneyShort(-rv.down.diff))}.`));
+    if (rv.topMonth) rows.push(li('🔝', `Tháng chi nhiều nhất: <b>${esc(rv.topMonth.label)}</b>, ${esc(moneyShort(rv.topMonth.expense))}.`));
+    if (rv.totalMonths >= 3 && rv.dataMonths >= 1 && rv.income > 0) rows.push(li('🌤️', `<b>${rv.surplusMonths}/${rv.dataMonths}</b> tháng có dư${rv.deficitMonths ? `, ${rv.deficitMonths} tháng chi vượt thu` : ''}.`));
+    if (rv.goalContrib > 0) rows.push(li('🎯', `Đã góp vào mục tiêu <b>${esc(moneyShort(rv.goalContrib))}</b>.`));
+    const goals = rv.goals.filter((g) => g.target > 0).slice(0, 3);
+    const top = rv.top.length ? `<div class="rp-sum__block"><h3 class="rp-sum__h">Chi nhiều nhất</h3><ol class="rp-sum__rank">${rv.top.map((c) => `<li><span class="rp-sum__name"><span aria-hidden="true">${esc(c.icon)}</span> ${esc(c.name)}</span><b class="num">${esc(moneyShort(c.amount))}</b><span class="rp-sum__pct num">${pctTxt(c.share)}</span></li>`).join('')}</ol></div>` : '';
+    const gl = goals.length ? `<div class="rp-sum__block"><h3 class="rp-sum__h">Mục tiêu đang theo</h3><ul class="rp-sum__goals">${goals.map((g) => `<li><span class="rp-sum__name"><span aria-hidden="true">${esc(g.icon)}</span> ${esc(g.title)}</span><span class="num">${esc(moneyShort(g.saved))}/${esc(moneyShort(g.target))}</span><span class="progress" aria-hidden="true"><span style="width:${Math.max(2, Math.min(100, Math.round(g.pct * 100)))}%"></span></span></li>`).join('')}</ul></div>` : '';
+    const notes = [rv.dataNote, rv.untilText && !rv.dataNote ? `Số liệu ${rv.untilText}.` : null].filter(Boolean);
+    return `<section class="section rp-sum-sec" aria-labelledby="rp-sum-h">
+      <div class="section__head"><h2 class="section-title" id="rp-sum-h">Điểm chính</h2></div>
+      <div class="card rp-sum">
+        ${notes.map((x) => `<p class="rp-sum__note">${esc(x)}</p>`).join('')}
+        ${top}
+        ${rows.length ? `<ul class="rp-sum__list">${rows.join('')}</ul>` : ''}
+        ${gl}
+      </div></section>`;
+  }
+  /** Bức tranh tài chính năm (PERIOD_REVIEW_YCPT §4). */
+  function yearHTML(rv) {
+    const y = rv.year;
+    const incTotal = y.income.luong + y.income.thuong + y.income.khac;
+    const exp = Math.max(1, y.fixed + y.flex + y.big);
+    const w = (v) => `${Math.max(0, Math.round((v / exp) * 1000) / 10)}%`;
+    const row = (label, value, sub = '') => `<div class="rp-year__row"><div class="rp-year__l"><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}</div><b class="num">${value}</b></div>`;
+    const incParts = [['Lương', y.income.luong], ['Thưởng', y.income.thuong], ['Thu khác', y.income.khac]].filter(([, v]) => v > 0).map(([l, v]) => `${l} ${esc(moneyShort(v))}`).join(' · ');
+    const big = y.bigList.map((b) => `${esc(b.name)} ${esc(moneyShort(b.amount))}`).join(', ');
+    const em = y.emergency;
+    const emTxt = !em ? '' : em.months == null ? row('Quỹ dự phòng', '—', 'Chưa đánh dấu ví nào làm quỹ dự phòng') : row('Quỹ dự phòng', `~${String(em.months).replace('.', ',')} tháng`, `chi thiết yếu, mục tiêu ${em.target} tháng`);
+    const nw = y.netWorth;
+    const list = (arr, cls, ic) => arr.length ? `<ul class="rp-year__list rp-year__list--${cls}">${arr.map((t) => `<li><span class="rp-year__ic" aria-hidden="true">${ic}</span><span>${esc(t)}</span></li>`).join('')}</ul>` : '';
+    return `<section class="section rp-year" aria-labelledby="rp-year-h">
+      <div class="section__head"><h2 class="section-title" id="rp-year-h">Bức tranh tài chính năm</h2></div>
+      <div class="card rp-year__card">
+        ${row('Thu nhập cả năm', rv.income > 0 ? esc(moneyShort(incTotal)) : '—', incParts)}
+        <div class="rp-year__spend">
+          ${row('Tổng chi', esc(moneyShort(rv.expense)))}
+          <div class="rp-year__bar" role="img" aria-label="Chi cố định ${esc(moneyShort(y.fixed))}, chi tiêu trong tháng ${esc(moneyShort(y.flex))}, khoản lớn bất thường ${esc(moneyShort(y.big))}">
+            <span style="width:${w(y.fixed)};background:var(--b1)"></span><span style="width:${w(y.flex)};background:var(--b2)"></span><span style="width:${w(y.big)};background:var(--b5)"></span></div>
+          <div class="ch-keys rp-year__keys">
+            <span class="ch-key"><i style="background:var(--b1)"></i>Cố định ${esc(moneyShort(y.fixed))}</span>
+            <span class="ch-key"><i style="background:var(--b2)"></i>Tiêu trong tháng ${esc(moneyShort(y.flex))}</span>
+            ${y.big > 0 ? `<span class="ch-key"><i style="background:var(--b5)"></i>Bất thường ${esc(moneyShort(y.big))}</span>` : ''}
+          </div>
+          ${big ? `<p class="rp-year__note">Khoản lớn bất thường: ${big}${y.bigCount > 3 ? ` và ${y.bigCount - 3} khoản khác` : ''}.</p>` : ''}
+        </div>
+        ${row('Để dành được', rv.income > 0 ? esc(moneyShort(y.kept)) : '—', y.goalContrib > 0 ? `trong đó đã góp vào mục tiêu ${esc(moneyShort(y.goalContrib))}` : '')}
+        ${nw ? row('Số dư các ví', `${nw.diff >= 0 ? '+' : ''}${esc(moneyShort(nw.diff))}`, `${esc(moneyShort(nw.start))} đầu năm → ${esc(moneyShort(nw.end))} ${rv.partial ? 'hôm nay' : 'cuối năm'}`) : ''}
+        ${emTxt}
+      </div>
+      ${y.good.length || y.watch.length ? `<div class="card rp-year__card rp-year__notes">
+        ${y.good.length ? `<h3 class="rp-sum__h">Điều nhà mình làm tốt</h3>${list(y.good, 'good', '✓')}` : ''}
+        ${y.watch.length ? `<h3 class="rp-sum__h">Năm tới nên chú ý</h3>${list(y.watch, 'watch', '!')}` : ''}
+      </div>` : ''}
     </section>`;
   }
   function insightHTML(i) {

@@ -18,6 +18,7 @@
 .hi-months .chip[aria-pressed="true"], .hi-months .chip.is-active { background: var(--select-bg); color: var(--select-ink); }
 
 .hi-totals { margin: 0 var(--sp-1) var(--sp-2); }
+.hi-sumlink { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: calc(var(--sp-2) * -1) var(--sp-1) var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--primary-ink); text-decoration: none; }
 .hi-totals .kpi__value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hi-totals:has(.kpi:nth-child(3)) { gap: var(--sp-2); }
 .hi-totals:has(.kpi:nth-child(3)) .kpi__value { font-size: var(--fs-sm); }
@@ -84,7 +85,7 @@
 .hi-rv__done p { margin: 0 0 var(--sp-5); }
 
 /* =================================================================== BÁO CÁO */
-.rp-seg { grid-template-columns: repeat(6, 1fr) 40px; grid-auto-flow: row; margin-bottom: var(--sp-4); }
+.rp-seg { grid-template-columns: repeat(5, 1fr) 40px; grid-auto-flow: row; margin-bottom: var(--sp-4); }
 .rp-seg button { min-width: 0; padding: 0 2px; }
 
 .rp-nav { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
@@ -441,3 +442,41 @@
 .rp-learn__t { font-size: var(--fs-sm); color: var(--ink-2); }
 .rp-learn__bar { height: 4px; border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
 .rp-learn__bar span { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+
+/* ---------------------------------------------------------------- 2.11.0 Tổng kết theo mốc (PERIOD_REVIEW_YCPT) */
+.rp-hero__top { display: flex; align-items: center; gap: var(--sp-2); }
+.rp-sum { padding: var(--sp-4); display: grid; gap: var(--sp-4); }
+.rp-sum__note { margin: 0; font-size: var(--fs-xs); color: var(--ink-3); line-height: 1.45; }
+.rp-sum__note--solo { margin: var(--sp-3) 0 0; }
+.rp-sum__h { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--ink); }
+.rp-sum__rank, .rp-sum__goals { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.rp-sum__rank { counter-reset: rk; }
+.rp-sum__rank li { display: grid; grid-template-columns: 20px 1fr auto 40px; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); }
+.rp-sum__rank li::before { counter-increment: rk; content: counter(rk); font-size: var(--fs-xs); color: var(--ink-3); text-align: center; font-variant-numeric: tabular-nums; }
+.rp-sum__rank b { font-weight: var(--fw-medium); }
+.rp-sum__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.rp-sum__pct { font-size: var(--fs-xs); color: var(--ink-3); text-align: right; }
+.rp-sum__list { list-style: none; margin: 0; padding: var(--sp-3) 0 0; border-top: 1px solid var(--line); display: grid; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.45; }
+.rp-sum__list li { display: flex; gap: var(--sp-2); align-items: flex-start; }
+.rp-sum__list b { color: var(--ink); font-weight: var(--fw-medium); }
+.rp-sum__ic { flex: none; width: 20px; text-align: center; }
+.rp-sum__goals li { display: grid; grid-template-columns: 1fr auto; gap: 4px var(--sp-2); align-items: center; font-size: var(--fs-sm); }
+.rp-sum__goals li .num { font-size: var(--fs-xs); color: var(--ink-2); }
+.rp-sum__goals .progress { grid-column: 1 / -1; height: 4px; }
+
+.rp-year__card { padding: var(--sp-4); display: grid; gap: var(--sp-3); }
+.rp-year__card + .rp-year__card { margin-top: var(--sp-3); }
+.rp-year__row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
+.rp-year__row b { font-size: var(--fs-md); font-weight: var(--fw-semibold); white-space: nowrap; }
+.rp-year__l { display: grid; gap: 2px; font-size: var(--fs-sm); color: var(--ink); min-width: 0; }
+.rp-year__l small { font-size: var(--fs-xs); color: var(--ink-3); line-height: 1.4; }
+.rp-year__spend { display: grid; gap: var(--sp-2); padding: var(--sp-3) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.rp-year__bar { display: flex; height: 8px; border-radius: var(--r-pill, 999px); overflow: hidden; background: var(--surface-2, var(--line)); gap: 2px; }
+.rp-year__bar span { display: block; height: 100%; min-width: 0; }
+.rp-year__keys { margin: 0; }
+.rp-year__note { margin: 0; font-size: var(--fs-xs); color: var(--ink-2); line-height: 1.45; }
+.rp-year__list { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: grid; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5; }
+.rp-year__list li { display: flex; gap: var(--sp-2); align-items: flex-start; }
+.rp-year__ic { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: var(--fw-semibold); margin-top: 1px; }
+.rp-year__list--good .rp-year__ic { background: var(--ok-50); color: var(--ok-ink); }
+.rp-year__list--watch .rp-year__ic { background: var(--warn-50); color: var(--warn-ink); }
