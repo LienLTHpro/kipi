@@ -272,6 +272,7 @@ function ensureShape(s) {
   migratePayCycle2(st);
   migrateEnvelopes(st);
   migrateEnvelopes2(st);
+  normalizeEnvNames(st);
   return st;
 }
 
@@ -294,8 +295,7 @@ function migrateEnvelopes(st) {
   if (s.envAlerts !== false) s.envAlerts = true;
   const migs = Array.isArray(st.meta.migrations) ? st.meta.migrations : [];
   if (migs.includes(MIG_ENV)) return st;
-  const au = st.categories.find((c) => c.id === 'an-uong');
-  if (au && au.name === 'Ăn uống') au.name = 'Ăn ngoài';
+  // 2.11.0: không đổi "Ăn uống" → "Ăn ngoài" nữa (tên đã chốt lại là "Ăn uống", FLEX_ENVELOPES_YCPT §3.1)
   for (const [id, list] of Object.entries(MOVED_KW)) {
     const c = st.categories.find((x) => x.id === id);
     if (c && Array.isArray(c.keywords)) c.keywords = c.keywords.filter((k) => !list.includes(k));
@@ -326,6 +326,23 @@ function migrateEnvelopes2(st) {
     for (const b of st.budgets) if (b.scope === 'category' && b.refId === id && b.name === from) b.name = to;
   }
   st.meta.migrations = [...migs, MIG_ENV2];
+  return st;
+}
+/**
+ * 2.11.0 (chị Li vẫn thấy "Ăn ngoài" sau 2.10.1): chạy MỖI lần nạp, không đánh dấu một lần. Bản cũ còn trong bộ nhớ đệm có thể ghi đè
+ * lại sổ sau khi envelopes-2 đã chạy, nên tên mặc định cũ còn sót thì đổi tiếp. Tên người dùng tự đặt qua Hạng mục (meta.catNamed) giữ nguyên.
+ */
+function normalizeEnvNames(st) {
+  const named = isObj(st.meta.catNamed) ? st.meta.catNamed : {};
+  for (const [id, [from, to]] of Object.entries(ENV2_RENAME)) {
+    if (named[id]) continue;
+    const c = st.categories.find((x) => x.id === id);
+    if (c && c.name === from) c.name = to;
+    for (const b of st.budgets) {
+      const only = b.refId === id || (Array.isArray(b.categoryIds) && b.categoryIds.length === 1 && b.categoryIds[0] === id);
+      if (b.scope === 'category' && only && b.name === from) b.name = to;
+    }
+  }
   return st;
 }
 
@@ -646,6 +663,8 @@ export function saveCategory(cat) {
   if (c.name) c.name = String(c.name).trim().slice(0, 30);
   if (!c.kind) c.kind = 'chi';
   const i = state.categories.findIndex((x) => x.id === c.id);
+  // người dùng tự đổi tên hạng mục mặc định → ghi nhận để bước chuẩn hoá tên (normalizeEnvNames) không đổi lại
+  if (i >= 0 && c.name && c.name !== state.categories[i].name) state.meta.catNamed = { ...(isObj(state.meta.catNamed) ? state.meta.catNamed : {}), [c.id]: true };
   if (i >= 0) state.categories[i] = c; else state.categories.push(c);
   if (state.meta?.removedCats?.includes(c.id)) state.meta.removedCats = state.meta.removedCats.filter((x) => x !== c.id);
   persist(); return c;

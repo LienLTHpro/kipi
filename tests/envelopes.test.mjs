@@ -194,9 +194,26 @@ check('sổ cũ: "Ăn uống" qua envelopes-1 ("Ăn ngoài") rồi envelopes-2 v
   assert.equal(store.transaction('t1').categoryId, 'an-uong');
   assert.ok(store.meta().migrations.includes('envelopes-1') && store.meta().migrations.includes('envelopes-2'));
   // chạy lại không đổi tên người dùng đã tự đặt (kể cả đặt lại đúng tên cũ "Ăn ngoài")
-  const again = JSON.parse(store.exportJSON()); again.categories.find((c) => c.id === 'an-uong').name = 'Ăn ngoài';
-  store.importJSON(JSON.stringify(again));
+  // 2.11.0: tự đặt = đổi qua màn Hạng mục (saveCategory ghi meta.catNamed); sửa tay file sao lưu không tính
+  store.saveCategory({ ...store.category('an-uong'), name: 'Ăn ngoài' });
+  store.importJSON(store.exportJSON());
   assert.equal(store.category('an-uong').name, 'Ăn ngoài');
+});
+
+console.log('Tên Ăn uống còn sót "Ăn ngoài" (2.11.0)');
+check('sổ đã có envelopes-2 mà hạng mục vẫn "Ăn ngoài" (bản cũ ghi đè) → nạp lại thành "Ăn uống", cả tên trong hạn mức khoản', () => {
+  const s = JSON.parse(HB);
+  s.categories = s.categories.map((c) => (c.id === 'an-uong' ? { ...c, name: 'Ăn ngoài' } : c));
+  s.budgets = [{ id: 'e1', scope: 'category', refId: 'an-uong', name: 'Ăn ngoài', amount: 4e6, period: 'month' }];
+  s.meta = { ...(s.meta || {}), migrations: ['home-budget-1', 'paycycle-1', 'paycycle-2', 'envelopes-1', 'envelopes-2'] };
+  store.importJSON(JSON.stringify(s));
+  assert.equal(store.category('an-uong').name, 'Ăn uống');
+  assert.equal(store.budgets().find((b) => b.id === 'e1').name, 'Ăn uống');
+});
+check('sổ mới qua envelopes-1 không còn đổi "Ăn uống" thành "Ăn ngoài"', () => {
+  const s = JSON.parse(HB); s.meta = { nudges: {} };
+  store.importJSON(JSON.stringify(s));
+  assert.equal(store.category('an-uong').name, 'Ăn uống');
 });
 
 console.log('Migrate envelopes-2, tag phụ Ăn uống (2.10.1)');

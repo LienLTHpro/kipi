@@ -1,6 +1,6 @@
 // Service worker Kipi — offline-first cho khung app.
 // Đổi VERSION mỗi lần phát hành để máy người dùng tải bản mới và xóa cache cũ.
-const VERSION = 'kipi-v2.10.2';
+const VERSION = 'kipi-v2.11.0';
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const FONT_CACHE = 'kipi-fonts-v1';    // font ít đổi, giữ qua các phiên bản
@@ -122,7 +122,11 @@ self.addEventListener('fetch', (event) => {
   //    kèm header X-Kipi-Cache: offline để màn hình báo "Bản lưu ngày …".
   if (url.origin === self.location.origin && url.pathname.includes('/data/market/')) { event.respondWith(networkFirstData(req)); return; }
 
-  // 5) Tài nguyên cùng nguồn → trả cache ngay, cập nhật ngầm (stale-while-revalidate).
+  // 5) Mã và giao diện (js, css, webmanifest) → mạng trước, chờ tối đa 2,5 giây rồi dùng bản đã lưu.
+  //    2.11.0: trước đây trả cache ngay nên lần mở đầu sau khi phát hành vẫn chạy mã cũ (chị Li vẫn thấy "Ăn ngoài" sau 2.10.1).
+  if (url.origin === self.location.origin && /\.(js|mjs|css|webmanifest)$/.test(url.pathname)) { event.respondWith(networkFirstAsset(event)); return; }
+
+  // 6) Tài nguyên cùng nguồn khác (ảnh, icon, font) → trả cache ngay, cập nhật ngầm (stale-while-revalidate).
   if (url.origin === self.location.origin) { event.respondWith(staleWhileRevalidate(event)); }
 });
 
@@ -154,6 +158,21 @@ async function networkFirstData(req) {
     const headers = new Headers(hit.headers); headers.set('X-Kipi-Cache', 'offline');
     return new Response(await hit.blob(), { status: 200, headers });
   }
+}
+
+async function networkFirstAsset(event) {
+  const req = event.request;
+  const network = fetch(req, { cache: 'no-cache' }).then(async (res) => {
+    if (res.ok && res.type === 'basic') { const c = await caches.open(SHELL_CACHE); await c.put(req, res.clone()); }
+    return res;
+  });
+  const cached = await caches.match(req, { ignoreSearch: true });
+  if (!cached) return network.catch(() => new Response('', { status: 504, statusText: 'Offline' }));
+  const slow = new Promise((r) => setTimeout(() => r(null), 2500));
+  const fresh = await Promise.race([network.catch(() => null), slow]);
+  if (fresh && fresh.ok) return fresh;
+  event.waitUntil(network.catch(() => null));
+  return cached;
 }
 
 async function staleWhileRevalidate(event) {
