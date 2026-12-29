@@ -124,6 +124,7 @@ export function openCapture(ctx, mode = 'voice') {
     onClose: () => {
       closed = true;
       try { rec?.abort ? rec.abort() : rec?.stop(); } catch { /* bỏ qua */ }
+      voice.abortAll?.(); // trả micro ngay khi đóng, lần mở sau không phải chờ
       setTimeout(() => { if (photoURL) URL.revokeObjectURL(photoURL); }, 500);
     },
   });
@@ -171,7 +172,7 @@ export function openCapture(ctx, mode = 'voice') {
     const setState = (st, msg) => {
       wrap.dataset.state = st;
       if (msg != null) status.textContent = msg;
-      micBtn.setAttribute('aria-label', st === 'listening' ? 'Dừng nghe' : 'Bắt đầu nghe');
+      micBtn.setAttribute('aria-label', st === 'listening' ? 'Dừng nghe' : st === 'preparing' ? 'Huỷ' : 'Bắt đầu nghe');
     };
 
     let quiet = false;
@@ -180,9 +181,14 @@ export function openCapture(ctx, mode = 'voice') {
       quiet = false;
       live.textContent = '';
       exEl.hidden = false;
-      setState('listening', 'Mình đang nghe…');
+      // 2.11.0: hiện "đang chuẩn bị" tới khi mic mở thật (onstart), không im lặng như trước
+      setState('preparing', 'Đang mở micro…');
       ui.vibrate(8);
-      rec = voice.listen({
+      const h = voice.listen({
+        onState: (st) => {
+          if (closed || !wrap.isConnected) return;
+          if (st === 'listening' && wrap.dataset.state === 'preparing') setState('listening', 'Mình đang nghe…');
+        },
         onPartial: (t) => { if (closed) return; heard = t; live.textContent = t; exEl.hidden = !!t; },
         onFinal: (t) => { if (!closed) heard = t || heard; },
         onError: (code, msg) => {
@@ -200,18 +206,21 @@ export function openCapture(ctx, mode = 'voice') {
         },
         onEnd: (t) => {
           if (closed) return;
-          rec = null;
+          if (rec === h) rec = null; else if (rec) return; // sự kiện muộn của phiên cũ
           const text = (t || heard).trim();
-          if (quiet || wrap.dataset.state === 'error' || !wrap.isConnected) return;
+          if (quiet || wrap.dataset.state === 'error' || wrap.dataset.state === 'idle' || !wrap.isConnected) return;
           if (!text) { setState('idle', 'Mình chưa nghe rõ, bạn chạm mic và nói lại nhé'); return; }
           setState('thinking', 'Để mình hiểu nhé…');
           process(text, 'voice');
         },
       });
+      rec = h;
     }
     micBtn.addEventListener('click', () => {
-      if (wrap.dataset.state === 'listening') { rec?.stop(); setState('thinking', 'Để mình hiểu nhé…'); }
-      else if (wrap.dataset.state !== 'thinking') start(true);
+      const st = wrap.dataset.state;
+      if (st === 'listening') { rec?.stop(); setState('thinking', 'Để mình hiểu nhé…'); }
+      else if (st === 'preparing') { try { rec?.abort(); } catch { /* bỏ qua */ } rec = null; setState('idle', 'Chạm mic để bắt đầu nói'); }
+      else if (st !== 'thinking') start(true);
     });
     if (autoStart) start(false);
   }
@@ -313,7 +322,7 @@ export function openCapture(ctx, mode = 'voice') {
   async function process(text, input) {
     // Giọng nói: sửa số bị bộ nhận dạng đổi sai (3.000.006 → 3.600.000), ghi nhớ số cần hỏi lại (508.000 hay 580.000)
     voiceSuggest = [];
-    if (input === 'voice') { const fx = fixVoiceNumbers(text); text = fx.text; voiceSuggest = fx.suggest; }
+    if (input === 'voice') { text = voice.dedupeRepeats ? voice.dedupeRepeats(voice.tidy(text)) : text; const fx = fixVoiceNumbers(text); text = fx.text; voiceSuggest = fx.suggest; }
     lastText = text; lastInput = input;
     const list = await understand(text, store);
     if (closed) return;
