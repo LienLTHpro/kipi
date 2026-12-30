@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "sample": false,
-  "generatedAt": "2026-12-29T13:54:59+07:00",
-  "date": "2026-12-29",
+  "generatedAt": "2026-12-30T12:58:38+07:00",
+  "date": "2026-12-30",
   "indicators": [
     {
       "id": "lai-suat-12t",
@@ -69,11 +69,11 @@
     {
       "id": "vnindex",
       "name": "VN-Index",
-      "value": 1563.18,
+      "value": 1566.57,
       "unit": "điểm",
-      "change": 6.24,
-      "changePct": 0.4,
-      "asOf": "2026-12-29T13:53:00+07:00",
+      "change": -5.09,
+      "changePct": -0.32,
+      "asOf": "2026-12-30T12:57:00+07:00",
       "source": {
         "name": "VNDirect",
         "url": "https://dstock.vndirect.com.vn/"
@@ -83,13 +83,13 @@
     {
       "id": "vang-sjc",
       "name": "Vàng miếng SJC",
-      "value": 134400000,
+      "value": 132400000,
       "unit": "VND/lượng",
-      "buy": 130400000,
-      "sell": 134400000,
-      "change": 0,
-      "changePct": 0,
-      "asOf": "2026-12-29T09:05:37+07:00",
+      "buy": 128400000,
+      "sell": 132400000,
+      "change": -2000000,
+      "changePct": -1.49,
+      "asOf": "2026-12-30T09:10:33+07:00",
       "source": {
         "name": "PNJ",
         "url": "https://www.pnj.com.vn/site/gia-vang"
@@ -99,13 +99,13 @@
     {
       "id": "vang-nhan",
       "name": "Vàng nhẫn 99,99 (PNJ)",
-      "value": 129500000,
+      "value": 128500000,
       "unit": "VND/lượng",
-      "buy": 125000000,
-      "sell": 129500000,
-      "change": 0,
-      "changePct": 0,
-      "asOf": "2026-12-29T09:05:37+07:00",
+      "buy": 124000000,
+      "sell": 128500000,
+      "change": -1000000,
+      "changePct": -0.77,
+      "asOf": "2026-12-30T09:10:33+07:00",
       "source": {
         "name": "PNJ",
         "url": "https://www.pnj.com.vn/site/gia-vang"
@@ -115,13 +115,13 @@
     {
       "id": "usd-vnd",
       "name": "USD/VND (Vietcombank bán ra)",
-      "value": 26170,
+      "value": 26190,
       "unit": "VND/USD",
-      "buy": 25760,
-      "sell": 26170,
-      "change": 100,
-      "changePct": 0.38,
-      "asOf": "2026-12-29T13:44:02+07:00",
+      "buy": 25780,
+      "sell": 26190,
+      "change": 20,
+      "changePct": 0.08,
+      "asOf": "2026-12-30T12:48:20+07:00",
       "source": {
         "name": "Vietcombank",
         "url": "https://www.vietcombank.com.vn/vi-VN/KHCN/Cong-cu-tien-ich/Ty-gia"
@@ -131,25 +131,25 @@
     {
       "id": "btc",
       "name": "Bitcoin (BTC)",
-      "value": 48942,
+      "value": 48619,
       "unit": "USD",
-      "change": 637.62,
-      "changePct": 1.32,
-      "asOf": "2026-12-29T13:53:59+07:00",
+      "change": -352.6,
+      "changePct": -0.72,
+      "asOf": "2026-12-30T12:58:33+07:00",
       "source": {
         "name": "CoinGecko",
         "url": "https://www.coingecko.com/"
       },
-      "note": "Biến động 24 giờ. Khoảng 1.270 triệu đồng."
+      "note": "Biến động 24 giờ. Khoảng 1.265 triệu đồng."
     },
     {
       "id": "eth",
       "name": "Ethereum (ETH)",
-      "value": 1572.38,
+      "value": 1573.99,
       "unit": "USD",
-      "change": 25.52,
-      "changePct": 1.65,
-      "asOf": "2026-12-29T13:53:59+07:00",
+      "change": -1.1,
+      "changePct": -0.07,
+      "asOf": "2026-12-30T12:58:33+07:00",
       "source": {
         "name": "CoinGecko",
         "url": "https://www.coingecko.com/"
@@ -159,84 +159,84 @@
   ],
   "news": [
     {
-      "title": "Bán nhiều nhưng thu về ít, cà phê Việt cần tăng tốc chế biến sâu",
+      "title": "Hiến kế phát triển TP.HCM: Tạo cơ chế để chuyên gia đồng hành cùng doanh nghiệp",
       "summary": null,
       "category": "kinh-te",
       "source": {
         "name": "Tuổi Trẻ",
-        "url": "https://tuoitre.vn/ban-nhieu-nhung-thu-ve-it-ca-phe-viet-can-tang-toc-che-bien-sau-100261229102958621.htm"
+        "url": "https://tuoitre.vn/hien-ke-phat-trien-tphcm-tao-co-che-de-chuyen-gia-dong-hanh-cung-doanh-nghiep-100261230115122573.htm"
       },
-      "publishedAt": "2026-12-29T19:45:00+07:00"
+      "publishedAt": "2026-12-30T19:00:00+07:00"
     },
     {
-      "title": "Tăng cường chuyến bay Tết từ Cần Thơ, khách miền Tây khỏi vòng lên Tân Sơn Nhất",
+      "title": "Bà Nguyễn Mai Chi: Từ vị trí quản lý ở Amazon đến cuộc 'thay áo' Vinamilk",
       "summary": null,
       "category": "kinh-te",
       "source": {
         "name": "Tuổi Trẻ",
-        "url": "https://tuoitre.vn/tang-cuong-chuyen-bay-tet-tu-can-tho-khach-mien-tay-khoi-vong-len-tan-son-nhat-100261229112024484.htm"
+        "url": "https://tuoitre.vn/ba-nguyen-mai-chi-tu-vi-tri-quan-ly-o-amazon-den-cuoc-thay-ao-vinamilk-100261230102605396.htm"
       },
-      "publishedAt": "2026-12-29T18:51:00+07:00"
+      "publishedAt": "2026-12-30T18:57:00+07:00"
     },
     {
-      "title": "Nâng giá trị Robusta Việt, tăng lợi ích cho người trồng cà phê",
+      "title": "Chợ cua biển ở vùng U Minh Thượng nhộn nhịp dịp Tết dương lịch",
       "summary": null,
       "category": "kinh-te",
       "source": {
         "name": "Tuổi Trẻ",
-        "url": "https://tuoitre.vn/nang-gia-tri-robusta-viet-tang-loi-ich-cho-nguoi-trong-ca-phe-100261229103640223.htm"
+        "url": "https://tuoitre.vn/cho-cua-bien-o-vung-u-minh-thuong-nhon-nhip-dip-tet-duong-lich-100261228171530254.htm"
       },
-      "publishedAt": "2026-12-29T18:47:00+07:00"
+      "publishedAt": "2026-12-30T18:48:00+07:00"
     },
     {
-      "title": "SCEX - Sàn giao dịch tài sản mã hóa hợp pháp đầu tiên chính thức được cấp phép tại Việt Nam",
+      "title": "Viettel mang hơn nửa tỷ USD từ quốc tế về Việt Nam",
       "summary": null,
-      "category": "crypto",
+      "category": "ty-gia",
       "source": {
-        "name": "CafeF",
-        "url": "https://cafef.vn/scex-san-giao-dich-tai-san-ma-hoa-hop-phap-dau-tien-chinh-thuc-duoc-cap-phep-tai-viet-nam-188261229121713596.chn"
+        "name": "VnExpress",
+        "url": "https://vnexpress.net/viettel-mang-hon-nua-ty-usd-tu-quoc-te-ve-viet-nam-5161765.html"
       },
-      "publishedAt": "2026-12-29T13:30:00+07:00"
+      "publishedAt": "2026-12-30T12:25:25+07:00"
     },
     {
-      "title": "Một đại gia Việt chi gần 3.700 tỷ đồng đóng 4 “cỗ máy” vận tải biển tại Trung Quốc: Mỗi chiếc dài gần bằng chiều cao tòa nhà 45 tầng, tổng t",
+      "title": "Nhịp đập Thị trường 30/12: Sắc đỏ lan rộng trên HOSE, VN-Index nới đà giảm dù khối ngoại đảo chiều mua ròng",
       "summary": null,
-      "category": "kinh-te",
+      "category": "chung-khoan",
       "source": {
-        "name": "CafeF",
-        "url": "https://cafef.vn/mot-dai-gia-viet-chi-gan-3700-ty-dong-dong-4-co-may-van-tai-bien-tai-trung-quoc-moi-chiec-dai-gan-bang-chieu-cao-toa-nha-45-tang-tong-trong-tai-gan-100000-tan-188261229131930339.chn"
+        "name": "Vietstock",
+        "url": "http://vietstock.vn/2026/12/nhip-dap-thi-truong-3012-sac-do-lan-rong-tren-hose-vn-index-noi-da-giam-du-khoi-ngoai-dao-chieu-mua-rong-1636-1529266.htm"
       },
-      "publishedAt": "2026-12-29T13:19:00+07:00"
+      "publishedAt": "2026-12-30T11:47:00+07:00"
     },
     {
-      "title": "Phân tích kỹ thuật phiên chiều 29/12: Thị trường phân hóa mạnh",
+      "title": "CIG, DCL nói gì về chuỗi giảm sàn liên tiếp?",
       "summary": null,
       "category": "kinh-te",
       "source": {
         "name": "Vietstock",
-        "url": "http://vietstock.vn/2026/12/phan-tich-ky-thuat-phien-chieu-2912-thi-truong-phan-hoa-manh-585-1528851.htm"
+        "url": "http://vietstock.vn/2026/12/cig-dcl-noi-gi-ve-chuoi-giam-san-lien-tiep-830-1529283.htm"
       },
-      "publishedAt": "2026-12-29T13:17:28+07:00"
+      "publishedAt": "2026-12-30T11:41:13+07:00"
     },
     {
-      "title": "Nắm trong tay tài sản hơn 250 tỷ, tiểu thư 9X nhà “nữ hoàng cá tra” Việt Nam muốn xuống tiền ngay đầu năm 2027",
+      "title": "Đà Nẵng tăng trưởng 11,29% năm 2026",
       "summary": null,
       "category": "kinh-te",
+      "source": {
+        "name": "VnExpress",
+        "url": "https://vnexpress.net/da-nang-tang-truong-11-29-nam-2026-5161719.html"
+      },
+      "publishedAt": "2026-12-30T11:32:57+07:00"
+    },
+    {
+      "title": "Chủ tịch DatVietVAC: Cần cơ chế phát triển kỳ lân tỷ USD, lập trung tâm ở Los Angeles và Seoul để xuất khẩu văn hóa Việt",
+      "summary": null,
+      "category": "ty-gia",
       "source": {
         "name": "CafeF",
-        "url": "https://cafef.vn/nam-trong-tay-tai-san-hon-250-ty-tieu-thu-9x-nha-nu-hoang-ca-tra-viet-nam-muon-xuong-tien-ngay-dau-nam-2027-188261229125235045.chn"
+        "url": "https://cafef.vn/chu-tich-datvietvac-can-co-che-phat-trien-ky-lan-ty-usd-lap-trung-tam-o-los-angeles-va-seoul-de-xuat-khau-van-hoa-viet-188261230101747314.chn"
       },
-      "publishedAt": "2026-12-29T13:01:00+07:00"
-    },
-    {
-      "title": "Cùng nhà đầu tư tối ưu chi phí khi thị trường thận trọng, VPBankS mở rộng chương trình miễn phí giao dịch",
-      "summary": null,
-      "category": "kinh-te",
-      "source": {
-        "name": "Vietstock",
-        "url": "http://vietstock.vn/2026/12/cung-nha-dau-tu-toi-uu-chi-phi-khi-thi-truong-than-trong-vpbanks-mo-rong-chuong-trinh-mien-phi-giao-dich-830-1528830.htm"
-      },
-      "publishedAt": "2026-12-29T11:47:28+07:00"
+      "publishedAt": "2026-12-30T11:28:00+07:00"
     }
   ],
   "weekly": {
