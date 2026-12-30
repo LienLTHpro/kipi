@@ -1,7 +1,7 @@
 // Luồng ghi nhận: nói / gõ / dán / ảnh → thẻ xác nhận → lưu. Cũng dùng để SỬA giao dịch có sẵn.
 // Bản 2: thẻ xác nhận gọn — hạng mục + 3 gợi ý, hàng "viên" chi tiết (✨ = app đoán), tối đa 1 câu hỏi tùy chọn
 // theo chế độ ghi (Nhanh 0 · Cân bằng 1 · Chi tiết 3), không bao giờ chặn nút Lưu. Đặc tả: docs/PRODUCT_V2.md 8.1.
-import { money, moneyShort, dateLabel, dateVN, escapeHTML } from '../format.js';
+import { money, moneyShort, moneyText, dateLabel, dateVN, escapeHTML } from '../format.js';
 import { NECESSITY, MOODS, RELATIONS, ASK_WHO_CATS, LIKELY_RECURRING_CATS, VAGUE_NECESSITY_CATS, FREQS, SPREAD_HINT_CATS } from '../data/presets.js';
 import * as voice from '../voice.js';
 import { fixVoiceNumbers } from '../parser.js';
@@ -1238,7 +1238,7 @@ function renderConfirm(ctx, box, { draft, meta, raw, input, photo, missing, edit
     const ev = !draft.recurringId && draft.fixed !== true ? r.env : null;
     if (ev && ev.month) {
       lastEnv = ev;
-      const unitM = ev.payday ? 'kỳ này' : 'tháng này';
+      const unitM = 'tháng này';
       let w;
       if (ev.cadence === 'day' && ev.today) w = { limit: ev.today.cap, after: ev.today.spent + 0, remaining: ev.today.left, unit: 'hôm nay', extra: ev.week && ev.week.daysLeft > 1 ? ` (tuần này ${ev.week.left < 0 ? 'vượt' : 'còn'} ${moneyShort(Math.abs(ev.week.left))})` : '' };
       else if (ev.cadence !== 'month' && ev.week) w = { limit: ev.week.budget, after: ev.week.spent, remaining: ev.week.left, unit: 'tuần này', extra: '' };
@@ -1260,7 +1260,7 @@ function renderConfirm(ctx, box, { draft, meta, raw, input, photo, missing, edit
       const text = it.over ? `${name} · ${it.unit} vượt ${amt}${escapeHTML(it.extra)}` : `${name} · ${it.unit} còn ${amt}${escapeHTML(it.extra)}`;
       return { level, text, ratio };
     }
-    const text = it.over ? `Vượt ${moneyShort(-it.remaining)} · ${name}` : level === 'warn' ? `Sắp chạm · còn ${moneyShort(it.remaining)} · ${name}` : `Còn ${moneyShort(it.remaining)} · ${name}`;
+    const text = it.over ? `Vượt ${moneyShort(-it.remaining)} · ${name}` : level === 'warn' ? `Sắp hết hạn mức · còn ${moneyShort(it.remaining)} · ${name}` : `Còn ${moneyShort(it.remaining)} · ${name}`;
     return { level, text, ratio };
   }
   function renderLimit() {
@@ -1527,9 +1527,9 @@ function renderConfirm(ctx, box, { draft, meta, raw, input, photo, missing, edit
       try { store.markEnvAlert?.(envAl.key, 'shown'); } catch (e) { console.warn(e); }
       setTimeout(() => ui.toast(envAl.text, { duration: 6000, action: 'Chuyển từ khoản khác', onAction: async () => { try { (await import('./budgets.js')).openEnvMove(ctx, envAl.id); } catch (e) { console.error(e); } } }), 700);
     } else if (lim && lim.over) {
-      setTimeout(() => ui.toast(`${cap1(lim.name)} đã vượt ${moneyShort(-lim.remaining)} tháng này — mình cùng để ý thêm nhé 🌱`, { duration: 5000 }), 700);
+      setTimeout(() => ui.toast(`${cap1(lim.name)} tháng này đã vượt ${moneyText(-lim.remaining)}. Mấy hôm tới mình chi bớt lại một chút.`, { duration: 5000 }), 700);
     } else if (lim && lim.after / lim.limit >= 0.85) {
-      setTimeout(() => ui.toast(`${cap1(lim.name)} chỉ còn ${moneyShort(lim.remaining)} cho tháng này`, { duration: 4200 }), 700);
+      setTimeout(() => ui.toast(`${cap1(lim.name)} chỉ còn ${moneyText(lim.remaining)} cho tháng này.`, { duration: 4200 }), 700);
     }
     // Gợi ý theo ngữ cảnh (4.4): toast thứ hai sau 3,5 giây
     try {

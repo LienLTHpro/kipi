@@ -12,7 +12,7 @@ import { editRecurring, splitAskHTML, runSplit, INS_KINDS, prefillFromTemplate, 
 const AREAS = [{ id: 'ha-noi', name: 'Hà Nội' }, { id: 'tp-hcm', name: 'TP.HCM' }, { id: 'do-thi-khac', name: 'Đô thị khác' }, { id: 'nong-thon', name: 'Nông thôn' }];
 const HOUSING = [{ id: 'thue', name: 'Thuê nhà' }, { id: 'so-huu', name: 'Nhà của mình' }, { id: 'tra-gop', name: 'Đang trả góp' }, { id: 'o-cung-gia-dinh', name: 'Ở cùng gia đình' }];
 const DEBT_KINDS = [{ id: 'vay-ngan-hang', name: 'Vay ngân hàng' }, { id: 'tra-gop', name: 'Trả góp' }, { id: 'vay-the-chap', name: 'Thế chấp' }, { id: 'vay-nguoi-than', name: 'Vay người thân' }, { id: 'khac', name: 'Khác' }];
-const ASSET_KINDS = [{ id: 'vang', name: 'Vàng', icon: '🪙' }, { id: 'chung-khoan', name: 'Chứng khoán', icon: '📈' }, { id: 'chung-chi-quy', name: 'Chứng chỉ quỹ', icon: '📊' }, { id: 'tien-gui-co-ky-han', name: 'Tiền gửi kỳ hạn', icon: '🏦' }, { id: 'bat-dong-san', name: 'Bất động sản', icon: '🏡' }, { id: 'xe', name: 'Xe', icon: '🚗' }, { id: 'bao-hiem-tich-luy', name: 'BH tích lũy', icon: '🛡️' }, { id: 'khac', name: 'Khác', icon: '💎' }];
+const ASSET_KINDS = [{ id: 'vang', name: 'Vàng', icon: '🪙' }, { id: 'chung-khoan', name: 'Chứng khoán', icon: '📈' }, { id: 'chung-chi-quy', name: 'Chứng chỉ quỹ', icon: '📊' }, { id: 'tien-gui-co-ky-han', name: 'Tiền gửi tiết kiệm', icon: '🏦' }, { id: 'bat-dong-san', name: 'Bất động sản', icon: '🏡' }, { id: 'xe', name: 'Xe', icon: '🚗' }, { id: 'bao-hiem-tich-luy', name: 'BH tích lũy', icon: '🛡️' }, { id: 'khac', name: 'Khác', icon: '💎' }];
 const RISK = [
   { id: 'than-trong', name: 'Thận trọng', desc: 'Ưu tiên an toàn: gửi tiết kiệm, trái phiếu. Giả định ~5%/năm.' },
   { id: 'can-bang', name: 'Cân bằng', desc: 'Kết hợp tiết kiệm và chứng chỉ quỹ. Giả định ~7%/năm.' },
@@ -96,12 +96,12 @@ export function openIncomeForm(ctx, inc, { preset = null, onDone, onDelete } = {
     const why = baseBlockReason(x);
     const on = !why && isBaseLocal({ ...x, active: true, endDate: null });
     const isLai = x.incomeKind === 'lai-tiet-kiem';
-    return `<div class="row pf-switch-row${why ? ' is-off' : ''}"><span class="row__main"><span class="row__title">${isLai ? 'Dùng lãi này để chi tiêu hằng tháng' : 'Tính vào thu nhập nền'}</span>
-      <span class="row__sub">${esc(why || (isFloorKindOf(x) ? `Chỉ phần thấp nhất ${x.amountMin ? moneyShort(x.amountMin) : ''} vào thu nhập nền` : 'Là tiền chi tiêu hằng tháng'))}</span></span>
-      <button type="button" class="switch" role="switch" aria-checked="${on}" data-switch="inbase" aria-label="Tính vào thu nhập nền" ${why ? 'disabled aria-disabled="true"' : ''}><span></span></button></div>`;
+    return `<div class="row pf-switch-row${why ? ' is-off' : ''}"><span class="row__main"><span class="row__title">${isLai ? 'Dùng lãi này để chi tiêu hằng tháng' : 'Tính vào thu nhập hằng tháng'}</span>
+      <span class="row__sub">${esc(why || (isFloorKindOf(x) ? `Chỉ phần thấp nhất ${x.amountMin ? moneyShort(x.amountMin) : ''} vào thu nhập hằng tháng` : 'Là tiền chi tiêu hằng tháng'))}</span></span>
+      <button type="button" class="switch" role="switch" aria-checked="${on}" data-switch="inbase" aria-label="Tính vào thu nhập hằng tháng" ${why ? 'disabled aria-disabled="true"' : ''}><span></span></button></div>`;
   };
   const floorAskHTML = () => (isFloorKindOf(x) && Number(x.amountMin) > 0 && !isBaseLocal({ ...x, active: true, endDate: null }) && isMonthlySched(x)
-    ? `<p class="pf-floor">Mỗi tháng ít nhất ${esc(moneyShort(x.amountMin))}? <button type="button" class="btn btn--soft btn--sm" data-floor>Tính ${esc(moneyShort(x.amountMin))} này vào thu nhập nền</button></p>` : '');
+    ? `<p class="pf-floor">Mỗi tháng ít nhất ${esc(moneyShort(x.amountMin))}? <button type="button" class="btn btn--soft btn--sm" data-floor>Tính ${esc(moneyShort(x.amountMin))} này vào thu nhập hằng tháng</button></p>` : '');
   const refreshBase = () => { const b = form.querySelector('[data-base-row]'); if (b) b.innerHTML = baseRowHTML(); const f = form.querySelector('[data-floor-row]'); if (f) f.innerHTML = floorAskHTML(); };
   const draw = () => {
     if (picker) Object.assign(x, picker.get());
@@ -113,7 +113,7 @@ export function openIncomeForm(ctx, inc, { preset = null, onDone, onDelete } = {
     const twice = Array.isArray(x.days) && x.days.length > 1;
     const linkable = ['co-tuc', 'trai-phieu'].includes(x.incomeKind) ? D.assets().filter((a) => ['chung-khoan', 'chung-chi-quy', 'khac'].includes(a.kind)) : [];
     form.innerHTML = `<div class="field"><span class="field-label">Loại</span>${kindGridHTML(x.incomeKind === 'luong' && twice ? 'luong-2-ky' : x.incomeKind, { exclude: ['lai-dau-tu'], current: x.incomeKind })}</div>
-      ${k.fromAsset ? `<div class="pf-floor">Lãi tiết kiệm được tính từ sổ tiết kiệm (số gửi, lãi suất, kỳ hạn). <button type="button" class="btn btn--soft btn--sm" data-to-asset>Thêm sổ tiết kiệm</button></div>` : `
+      ${k.fromAsset ? `<div class="pf-floor">Lãi tiết kiệm được tính từ sổ tiết kiệm (số gửi, lãi suất, thời gian gửi). <button type="button" class="btn btn--soft btn--sm" data-to-asset>Thêm sổ tiết kiệm</button></div>` : `
       ${mems.length > 1 ? chipGroup('who', [...mems.map((m) => ({ id: m.id, name: m.isSelf ? 'Tôi' : m.name, icon: m.icon })), { id: 'ca-nha', name: 'Chung cả nhà', icon: '🏠' }], x.memberId, { label: 'Của ai' }) : ''}
       ${textField('inc-name', 'Tên', x.name, { placeholder: 'VD: Lương công ty', max: 50 })}
       ${x.incomeKind === 'co-tuc' ? textField('inc-ticker', 'Mã cổ phiếu (nếu có)', x.ticker || '', { placeholder: 'VD: FPT', max: 10 }) : ''}
@@ -192,14 +192,14 @@ export function openIncomeForm(ctx, inc, { preset = null, onDone, onDelete } = {
   }
   function onFormClick(e) {
     if (e.target.closest('[data-switch="inbase"]:not([disabled])')) { read(); x.inBase = !isBaseLocal({ ...x, active: true, endDate: null }); refreshBase(); return; }
-    if (e.target.closest('[data-floor]')) { read(); x.inBase = true; x.certainty = 'chac-chan'; draw(); ui.toast(`Đã tính ${moneyShort(x.amountMin)} vào thu nhập nền`, { type: 'ok' }); }
+    if (e.target.closest('[data-floor]')) { read(); x.inBase = true; x.certainty = 'chac-chan'; draw(); ui.toast(`Đã tính ${moneyShort(x.amountMin)} vào thu nhập hằng tháng`, { type: 'ok' }); }
   }
   /** Nguồn lãi sinh từ sổ tiết kiệm: chỉ đọc số tiền và lịch (§3.2). */
   function drawAsset() {
     const a = D.assets().find((y) => y.id === x.linkedAssetId);
     form.innerHTML = `<div class="card pf-ro"><p class="pf-ro__t">${incomeKind(x.incomeKind).icon} ${esc(x.name)}</p>
         <p class="pf-ro__v money">${esc(moneyShort(x.amount))}<small> · ${esc(sched.label(x))}</small></p>
-        <p class="hint">Tính từ sổ tiết kiệm${a ? ` “${esc(a.name)}”` : ''}. Sửa số gửi, lãi suất, kỳ hạn trong sổ.</p>
+        <p class="hint">Tính từ sổ tiết kiệm${a ? ` “${esc(a.name)}”` : ''}. Sửa số gửi, lãi suất, thời gian gửi trong sổ.</p>
         ${a ? '<button type="button" class="btn btn--soft btn--sm" data-edit-asset>Sửa sổ tiết kiệm</button>' : ''}</div>
       <div data-base-row>${baseRowHTML()}</div>
       ${mems.length > 1 ? chipGroup('who', mems.map((m) => ({ id: m.id, name: m.isSelf ? 'Tôi' : m.name, icon: m.icon })), x.memberId, { label: 'Sổ của ai' }) : ''}
@@ -254,12 +254,12 @@ export function openAssetForm(ctx, asset, { preset = null, onDone } = {}) {
   };
   const draw = () => {
     const sav = isSav();
-    form.innerHTML = `${chipGroup('kind', ASSET_KINDS.map((k) => (k.id === 'tien-gui-co-ky-han' ? { ...k, name: 'Sổ tiết kiệm, tiền gửi kỳ hạn' } : k)), a.kind, { label: 'Loại' })}
+    form.innerHTML = `${chipGroup('kind', ASSET_KINDS.map((k) => (k.id === 'tien-gui-co-ky-han' ? { ...k, name: 'Sổ tiết kiệm, tiền gửi' } : k)), a.kind, { label: 'Loại' })}
       ${sav ? `${textField('a-bank', 'Ngân hàng', a.bank || '', { placeholder: 'VD: VCB, Techcombank', max: 30 })}
         ${moneyField('a-val', 'Số tiền gửi', a.value)}
         <div class="pf-2col">${textField('a-rate', 'Lãi suất %/năm', a.ratePct ? String(a.ratePct).replace('.', ',') : '', { inputmode: 'decimal', max: 5, placeholder: 'VD: 5,2' })}
           <div class="field"><label for="a-open">Ngày gửi</label><input id="a-open" class="input" type="date" value="${esc(a.openDate || '')}"></div></div>
-        <div class="field"><span class="field-label">Kỳ hạn</span><div class="chips" data-chips="term" role="group">${TERM_CHIPS.map((t) => `<button type="button" class="chip chip--sm" data-v="${t}" aria-pressed="${Number(a.termMonths) === t}">${t} tháng</button>`).join('')}
+        <div class="field"><span class="field-label">Gửi bao lâu</span><div class="chips" data-chips="term" role="group">${TERM_CHIPS.map((t) => `<button type="button" class="chip chip--sm" data-v="${t}" aria-pressed="${Number(a.termMonths) === t}">${t} tháng</button>`).join('')}
           <input id="a-term-other" class="input sp-day sp-day--other" inputmode="numeric" maxlength="3" placeholder="Khác" value="${TERM_CHIPS.includes(Number(a.termMonths)) ? '' : esc(a.termMonths || '')}" aria-label="Kỳ hạn khác (tháng)"></div></div>
         ${chipGroup('payout', PAYOUTS, a.payout || 'cuoi-ky', { label: 'Lĩnh lãi' })}
         ${chipGroup('onmat', ON_MATURITY, a.onMaturity || 'rut-lai', { label: 'Đến hạn thì' })}
@@ -423,7 +423,7 @@ export function render(root, ctx) {
     const askSpouse = spouse && !p.singleEarner && live.length && !live.some((x) => x.memberId === spouse.id);
     const isBase = (x) => D.isBaseIncome(x);
     const groupOf = (x) => (isBase(x) ? 'nen' : incomeKind(x.incomeKind).group === 'thuong' ? 'thuong' : incomeKind(x.incomeKind).group === 'dau-tu' ? 'dau-tu' : 'khac');
-    const GROUPS = [['nen', 'Thu nhập nền'], ['thuong', 'Thưởng'], ['dau-tu', 'Đầu tư & tiết kiệm'], ['khac', 'Kinh doanh & khác']];
+    const GROUPS = [['nen', 'Thu nhập hằng tháng'], ['thuong', 'Thưởng'], ['dau-tu', 'Đầu tư & tiết kiệm'], ['khac', 'Kinh doanh & khác']];
     const certWord = (x) => { const c = certaintyOf(x); return c === 'chac-chan' ? '' : CERTAINTY.find((y) => y.id === c)?.word || ''; };
     const rowHTML = (x) => `<button class="row row--tap set-row${ended.includes(x) ? ' pf-archived' : ''}" data-inc="${esc(x.id)}"><span class="row__icon set-ic">${incomeKind(x.incomeKind).icon}</span>
       <span class="row__main"><span class="row__title">${esc(x.name)}</span><span class="row__sub">${esc(sched.label(x))}${x.variable ? ' · dao động' : ''}${certWord(x) ? ` · <span class="pf-cert">${esc(certWord(x))}</span>` : ''}${x.cashflow === false ? ' · gửi tiếp vào sổ' : ''}${ended.includes(x) ? ' · đã kết thúc' : ''}</span></span>
@@ -541,7 +541,7 @@ export function render(root, ctx) {
   // --- tài sản (sổ tiết kiệm sinh nguồn lãi, §3.4)
   function assetsSheet() {
     listSheet({
-      title: 'Tài sản', items: D.assets(), addLabel: 'Thêm tài sản', empty: 'Sổ tiết kiệm, vàng, chứng khoán, nhà, xe… Sổ tiết kiệm có lãi suất và kỳ hạn thì Kipi báo trước tháng nào lãi về.',
+      title: 'Tài sản', items: D.assets(), addLabel: 'Thêm tài sản', empty: 'Sổ tiết kiệm, vàng, chứng khoán, nhà, xe… Sổ tiết kiệm có lãi suất và thời gian gửi thì Kipi báo trước tháng nào lãi về.',
       noneKey: 'noAssets', noneLabel: 'Tôi chưa có tài sản nào',
       rowHTML: (a) => {
         const sav = a.kind === 'tien-gui-co-ky-han';

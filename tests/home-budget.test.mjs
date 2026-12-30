@@ -71,7 +71,7 @@ check('AC-H2: 20/12, đã tiêu 1–19 = 12tr → mức hôm nay 1.000.000 (dư�
   near(g.surplus, 2709677, 1); assert.deepEqual(g.projected, { x: 700000, extra: 3.6e6 }); assert.equal(g.level, 'ok');
   const h = store.homeSummary(day(20));
   assert.equal(h.today.cap, 1e6);
-  assert.equal(h.tip.text, 'Mỗi ngày tiêu ≤ 700k thì cuối tháng để dành thêm ~3,6tr.');
+  assert.equal(h.tip.text, 'Mỗi ngày chi không quá 700 nghìn thì tới 31/12 nhà mình để dành thêm được khoảng 3,6 triệu.');
 });
 check('AC-H3: như H2, ghi thêm "ăn trưa 200k" hôm nay → mức hôm nay vẫn 1.000.000, còn 800.000', () => {
   fresh(); spend(12e6, 1, 19);
@@ -84,14 +84,14 @@ check('AC-H4: 27/12, đã tiêu 1–26 = 15tr → trần 1.161.000 (capped), g�
   const g = store.dailyGuide(day(27));
   assert.equal(g.cap, 1161000); assert.equal(g.capped, true); near(g.capSurplus, 3193548, 1000);
   const tip = store.homeSummary(day(27)).tip;
-  assert.equal(tip.key, 'home-tip:capped:2026-12'); assert.match(tip.text, /dư ~3,2tr/); assert.equal(tip.action.kind, 'save-surplus');
+  assert.equal(tip.key, 'home-tip:capped:2026-12'); assert.match(tip.text, /dư khoảng 3,2 triệu/); assert.equal(tip.action.kind, 'save-surplus');
 });
 check('AC-H8: 27/12, đã tiêu 1–26 = 25tr → cap 0, vượt tháng 1tr, để dành không tự đổi, gợi ý vượt tháng', () => {
   fresh(); spend(25e6, 1, 26);
   const g = store.dailyGuide(day(27));
   assert.equal(g.cap, 0); assert.equal(g.monthOver, 1e6); assert.equal(g.level, 'over');
   const h = store.homeSummary(day(27));
-  assert.equal(h.plan.saving.total, 9e6); assert.equal(h.tip.key, 'home-tip:month-over:2026-12'); assert.match(h.tip.text, /vượt 1tr ngân sách linh hoạt/);
+  assert.equal(h.plan.saving.total, 9e6); assert.equal(h.tip.key, 'home-tip:month-over:2026-12'); assert.match(h.tip.text, /chi quá kế hoạch 1 triệu/);
   assert.equal(store.spendPlan('2026-12', day(27)).over, true);
 });
 check('Tình huống C: 27/12 đã tiêu 22tr → ~400k/ngày, mức thấp (< 60% d) → level tight', () => {
@@ -167,7 +167,7 @@ check('AC-H7: chưa có thu nhập, có 2 khoản chi → no-income, không có 
   const h = store.homeSummary(day(27));
   assert.equal(h.status, 'no-income'); assert.equal(h.today.level, 'none'); assert.equal(h.today.cap, 0); assert.equal(h.today.spentToday, 30000);
   assert.equal(h.month.budget, 0); assert.equal(h.month.spent, 80000); assert.deepEqual(h.categories, []);
-  assert.equal(h.tip.key, 'home-tip:no-income'); assert.match(h.tip.text, /Nhập thu nhập nền/);
+  assert.equal(h.tip.key, 'home-tip:no-income'); assert.match(h.tip.text, /Nhập thu nhập hằng tháng/);
   store.saveBudget({ scope: 'total', kind: 'flex', amount: 20e6 });
   const p = store.budgetPlan('2026-12', { now: day(27) });
   assert.equal(p.status, 'manual'); near(p.dailyNorm, 645161, 1);

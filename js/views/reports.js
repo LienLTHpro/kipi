@@ -3,7 +3,7 @@
 // Phần còn lại thu gọn (<details>), biểu đồ trong đó chỉ vẽ khi mở.
 // Params: #/reports?period=week|month|quarter|half|year|day|3m|6m|9m|12m&offset=0|-1|-2…&ym=YYYY-MM (tháng chi tiêu)&dim=cat|member|necessity|place|saving|goals|cashflow
 // 2.11.0 (PERIOD_REVIEW_YCPT): thanh kỳ Tuần · Tháng · Quý · 6 tháng · Năm, khối Tổng kết + Điểm chính ở đầu, Năm có "Bức tranh tài chính năm".
-import { money, moneyShort, dateLabel, escapeHTML as esc } from '../format.js';
+import { money, moneyShort, moneyText, dateLabel, escapeHTML as esc } from '../format.js';
 import {
   periodRange, shiftAnchor, summarize, covers, insights, suggestCuts, benchmarks, review, bucketUsage, ymd, toDate, toData,
   byMember, byNecessity, byPlace, coverage, cashflow, netWorth, emergencyMonths, goalProgress, whatIf, budgetStatus, NECESSITY_LABEL,
@@ -101,7 +101,7 @@ export function render(root, ctx) {
       html += heroHTML(cur, prev, R, null, rv);
       if (rv?.dataNote && R.months > 1) html += `<p class="rp-sum__note rp-sum__note--solo">${esc(rv.dataNote)}</p>`;
       html += `<div class="card rp-empty-period"><div class="empty"><div class="empty__art" aria-hidden="true">🗓️</div>
-        <h3>Kỳ này chưa có khoản nào</h3><p>Chuyển sang kỳ khác hoặc ghi thêm khoản mới nhé.</p>
+        <h3>Chưa có khoản nào trong khoảng thời gian này</h3><p>Bạn chọn mốc khác hoặc ghi thêm khoản mới nhé.</p>
         <button class="btn btn--soft btn--sm" data-capture>Ghi một khoản</button></div></div>`;
       root.innerHTML = html; return;
     }
@@ -173,6 +173,12 @@ export function render(root, ctx) {
       const d = root.querySelector(`details[data-fold="${focusFold}"]`);
       if (d) requestAnimationFrame(() => d.scrollIntoView({ block: 'start' }));
     }
+    // từ màn Tổng kết tháng "Xem bộ huy hiệu" → #/reports?badges=1
+    if (P.badges && !focused) {
+      focused = true;
+      const b = root.querySelector('.rp-badges');
+      if (b) requestAnimationFrame(() => b.scrollIntoView({ block: 'start' }));
+    }
   }
   let focused = false;
   function hasSchedule() {
@@ -226,7 +232,7 @@ export function render(root, ctx) {
     let hs; try { hs = store.habitStatus(); } catch { return ''; }
     if (!hs.learning) return '';
     const pct = Math.max(4, Math.min(100, Math.round((hs.day / hs.total) * 100)));
-    return `<div class="rp-learn" role="status"><span class="rp-learn__t">🌱 Kipi đang học thói quen chi tiêu của bạn · ngày ${hs.day}/${hs.total}</span>
+    return `<div class="rp-learn" role="status"><span class="rp-learn__t">🌱 Kipi đang tìm hiểu thói quen chi tiêu của nhà mình (ngày ${hs.day}/${hs.total}). Sau 2 tháng, hạn mức sẽ sát với thực tế hơn.</span>
       <span class="rp-learn__bar" aria-hidden="true"><span style="width:${pct}%"></span></span></div>`;
   }
   function navHTML(R) {
@@ -256,9 +262,9 @@ export function render(root, ctx) {
   function conclusion(cur, R, topIns, rv) {
     const lbl = { day: 'Hôm nay', week: 'Tuần này', month: 'Tháng này', quarter: 'Quý này', half: '6 tháng này', year: 'Năm nay' }[R.kind] || `${R.months} tháng qua`;
     const head = state.offset === 0 ? lbl : R.label;
-    let s = `${head} chi ${moneyShort(cur.expense)}`;
-    if (rv && rv.income > 0) s += rv.kept >= 0 ? `, để dành được ${moneyShort(rv.kept)} (${pctTxt(rv.rate)} thu nhập)` : `, chi vượt thu ${moneyShort(-rv.kept)}`;
-    else if (cur.saved > 0) s += `, đã chuyển ${moneyShort(cur.saved)} vào mục tiêu`;
+    let s = `${head} nhà mình chi ${moneyText(cur.expense)}`;
+    if (rv && rv.income > 0) s += rv.kept >= 0 ? `, để dành được ${moneyText(rv.kept)}, bằng ${pctTxt(rv.rate)} thu nhập` : `, chi vượt thu ${moneyText(-rv.kept)}`;
+    else if (cur.saved > 0) s += `, đã chuyển ${moneyText(cur.saved)} vào mục tiêu`;
     s += '.';
     if (topIns && topIns.id !== 'too-little' && topIns.priority >= 40) s += ` Nên chú ý nhất: ${/^Hũ /.test(topIns.title) ? 'h' + topIns.title.slice(1) : topIns.title}.`;
     return s;
@@ -299,17 +305,17 @@ export function render(root, ctx) {
     const cmpTxt = (c) => {
       const parts = [];
       if (c.expensePct != null) parts.push(c.expensePct === 0 ? 'chi bằng' : `chi ${c.expensePct > 0 ? 'tăng' : 'giảm'} <b>${Math.abs(c.expensePct)}%</b>`);
-      if (rv.income > 0 && c.income > 0 && Math.abs(c.keptDiff) >= 50000) parts.push(`để dành được ${c.keptDiff > 0 ? 'nhiều' : 'ít'} hơn <b>${esc(moneyShort(Math.abs(c.keptDiff)))}</b>`);
+      if (rv.income > 0 && c.income > 0 && Math.abs(c.keptDiff) >= 50000) parts.push(`để dành được ${c.keptDiff > 0 ? 'nhiều' : 'ít'} hơn <b>${esc(moneyText(Math.abs(c.keptDiff)))}</b>`);
       return parts.join(', ');
     };
     const rows = [];
     if (rv.prev) { const t = cmpTxt(rv.prev); if (t) rows.push(li('↔️', `So với ${esc(rv.prev.label)}${rv.partial ? ' (cùng số ngày)' : ''}: ${t}.`)); }
     if (rv.yoy) { const t = cmpTxt(rv.yoy); if (t) rows.push(li('📅', `So với cùng kỳ ${esc(rv.yoy.label)}: ${t}.`)); }
-    if (rv.up) rows.push(li('🔺', `Tăng nhiều nhất: <b>${esc(rv.up.name)}</b>, thêm ${esc(moneyShort(rv.up.diff))}.`));
-    if (rv.down) rows.push(li('🔻', `Giảm nhiều nhất: <b>${esc(rv.down.name)}</b>, bớt ${esc(moneyShort(-rv.down.diff))}.`));
-    if (rv.topMonth) rows.push(li('🔝', `Tháng chi nhiều nhất: <b>${esc(rv.topMonth.label)}</b>, ${esc(moneyShort(rv.topMonth.expense))}.`));
-    if (rv.totalMonths >= 3 && rv.dataMonths >= 1 && rv.income > 0) rows.push(li('🌤️', `<b>${rv.surplusMonths}/${rv.dataMonths}</b> tháng có dư${rv.deficitMonths ? `, ${rv.deficitMonths} tháng chi vượt thu` : ''}.`));
-    if (rv.goalContrib > 0) rows.push(li('🎯', `Đã góp vào mục tiêu <b>${esc(moneyShort(rv.goalContrib))}</b>.`));
+    if (rv.up) rows.push(li('🔺', `Tăng nhiều nhất là <b>${esc(rv.up.name)}</b>, thêm ${esc(moneyText(rv.up.diff))}.`));
+    if (rv.down) rows.push(li('🔻', `Giảm nhiều nhất là <b>${esc(rv.down.name)}</b>, bớt được ${esc(moneyText(-rv.down.diff))}.`));
+    if (rv.topMonth) rows.push(li('🔝', `Chi nhiều nhất vào <b>${esc(lower1(rv.topMonth.label))}</b>, hết ${esc(moneyText(rv.topMonth.expense))}.`));
+    if (rv.totalMonths >= 3 && rv.dataMonths >= 1 && rv.income > 0) rows.push(li('🌤️', `Có <b>${rv.surplusMonths}/${rv.dataMonths}</b> tháng còn dư${rv.deficitMonths ? `, ${rv.deficitMonths} tháng chi vượt thu` : ''}.`));
+    if (rv.goalContrib > 0) rows.push(li('🎯', `Đã góp <b>${esc(moneyText(rv.goalContrib))}</b> vào các mục tiêu.`));
     const goals = rv.goals.filter((g) => g.target > 0).slice(0, 3);
     const top = rv.top.length ? `<div class="rp-sum__block"><h3 class="rp-sum__h">Chi nhiều nhất</h3><ol class="rp-sum__rank">${rv.top.map((c) => `<li><span class="rp-sum__name"><span aria-hidden="true">${esc(c.icon)}</span> ${esc(c.name)}</span><b class="num">${esc(moneyShort(c.amount))}</b><span class="rp-sum__pct num">${pctTxt(c.share)}</span></li>`).join('')}</ol></div>` : '';
     const gl = goals.length ? `<div class="rp-sum__block"><h3 class="rp-sum__h">Mục tiêu đang theo</h3><ul class="rp-sum__goals">${goals.map((g) => `<li><span class="rp-sum__name"><span aria-hidden="true">${esc(g.icon)}</span> ${esc(g.title)}</span><span class="num">${esc(moneyShort(g.saved))}/${esc(moneyShort(g.target))}</span><span class="progress" aria-hidden="true"><span style="width:${Math.max(2, Math.min(100, Math.round(g.pct * 100)))}%"></span></span></li>`).join('')}</ul></div>` : '';
@@ -447,7 +453,7 @@ export function render(root, ctx) {
     body.append(trendLine([{ name: 'Số dư', color: 'var(--primary-ink)', values: s.map((x) => x.balance) }], {
       labels: s.map((x) => `${Number(x.date.slice(8))}/${Number(x.date.slice(5, 7))}`), titles: s.map((x) => dateLabel(x.date, now)), height: 170,
       ariaLabel: `Số dư dự kiến 30 ngày tới, thấp nhất ${moneyShort(cf.low.balance)} ngày ${cf.low.date}` }));
-    body.append(h(`<p class="rp-chart-note">Bắt đầu từ ${esc(moneyShort(cf.start))} trong các ví tiêu được. Đã trừ chi linh hoạt trung bình ${esc(moneyShort(cf.dailyFlex))}/ngày${cf.flexDays < 60 ? ` (tính trên ${cf.flexDays} ngày có dữ liệu)` : ''}.</p>`));
+    body.append(h(`<p class="rp-chart-note">Bắt đầu từ ${esc(moneyShort(cf.start))} trong các ví tiêu được. Đã trừ mức chi tiêu trung bình ${esc(moneyShort(cf.dailyFlex))} mỗi ngày${cf.flexDays < 60 ? ` (tính trên ${cf.flexDays} ngày có dữ liệu)` : ''}.</p>`));
     const ev = cf.events.slice(0, 5);
     if (ev.length) body.append(h(`<ul class="list rp-events">${ev.map((e) => `<li class="row"><span class="row__main"><span class="row__title">${esc(e.label)}</span><span class="row__sub">${esc(dateLabel(e.date, now))}</span></span>
       <span class="row__end num ${e.amount > 0 ? 'amt-thu' : ''}">${e.amount > 0 ? '+' : '−'}${esc(moneyShort(Math.abs(e.amount)))}</span></li>`).join('')}</ul>`));
@@ -545,13 +551,13 @@ export function render(root, ctx) {
     const unsure = unsureSources(store, now);
     body.append(h(`<details class="collapse rp-fc__asm"><summary>Giả định</summary><ul class="rp-fc__asmlist">
       <li><span>Số dư đầu (các ví tiêu được)</span><b class="num">${esc(moneyShort(fc.start))}</b></li>
-      <li><span>Chi linh hoạt mỗi tháng</span><b class="num">${fc.flexSource === 'none' ? '—' : '~' + esc(moneyShort(fc.flexMonthly))}</b></li>
+      <li><span>Tiền tiêu mỗi tháng</span><b class="num">${fc.flexSource === 'none' ? '—' : '~' + esc(moneyShort(fc.flexMonthly))}</b></li>
       ${fc.goalMonthly ? `<li><span>Để dành cho mục tiêu mỗi tháng</span><b class="num">${esc(moneyShort(fc.goalMonthly))}</b></li>` : ''}
       </ul>
       ${unsure.length ? `<table class="rp-fc__scentab"><caption>Khoản thu chưa chắc chắn, số mỗi lần theo kịch bản</caption>
         <thead><tr><th scope="col">Nguồn</th>${SCENS.map(([, l]) => `<th scope="col">${l}</th>`).join('')}</tr></thead>
         <tbody>${unsure.map((u) => `<tr><th scope="row">${esc(u.name)}<small>${esc(CERT_NAME[u.cert])}</small></th>${u.v.map((v) => `<td class="num">${v ? esc(moneyShort(v)) : '0'}</td>`).join('')}</tr>`).join('')}</tbody></table>` : ''}
-      <p class="rp-chart-note">${fc.flexSource === 'none' ? 'Chưa tính chi linh hoạt, ghi thêm vài tuần để dự báo sát hơn.' : `Chi linh hoạt lấy theo ${esc(FLEX_SRC[fc.flexSource] || 'dữ liệu đã ghi')}.`} Khoản thu đặt đúng tháng nhận. Lãi đầu tư chưa chốt không tính. Khoản đã ghi nhận không bị tính lại.</p>
+      <p class="rp-chart-note">${fc.flexSource === 'none' ? 'Chưa tính tiền tiêu trong tháng, bạn ghi thêm vài tuần để dự báo sát hơn.' : `Tiền tiêu trong tháng lấy theo ${esc(FLEX_SRC[fc.flexSource] || 'dữ liệu đã ghi')}.`} Khoản thu đặt đúng tháng nhận. Lãi đầu tư chưa chốt không tính. Khoản đã ghi nhận không bị tính lại.</p>
       <a class="section__link rp-fold__link" href="#/recurring">Sửa khoản định kỳ ›</a></details>`));
   }
   /** Quỹ khoản lớn (4.5, Should): Σ quy đều các khoản chi không hằng tháng. Chỉ khi chưa có quỹ cùng tên. */
@@ -680,7 +686,7 @@ export function render(root, ctx) {
         <p class="rp-cuts__head">Làm theo ${cuts.length} gợi ý, bạn có thể để dành thêm khoảng <b class="num">${esc(moneyShort(total))}/tháng</b>.</p>
         <ol class="list rp-cuts">${cuts.map(cutHTML).join('')}</ol></div>`));
     }
-    if (!body.children.length) body.append(h(`<p class="rp-muted">Kỳ này chưa đủ dữ liệu để phân tích thêm.</p>`));
+    if (!body.children.length) body.append(h(`<p class="rp-muted">Khoảng thời gian này chưa đủ dữ liệu để phân tích thêm.</p>`));
   }
 
   function reviewHTML(r) {
@@ -915,7 +921,7 @@ function flexOf(store, D, now, Favg) {
 // ---------- Thu nhập V2: mức chắc chắn, thu nhập nền, kịch bản (INCOME_V2_CB_SPEC §1.1, §2.2, §2.3) ----------
 export const SCEN_NAME = { 'than-trong': 'Thận trọng', thuong: 'Thường', 'lac-quan': 'Lạc quan' };
 const SCEN_NOTE = {
-  'than-trong': 'Thận trọng: thưởng, thu dự kiến tính mức thấp nhất (chưa nhập thì 0), khoản chưa chắc không tính, chi linh hoạt cộng 10%.',
+  'than-trong': 'Thận trọng: thưởng, thu dự kiến tính mức thấp nhất (chưa nhập thì 0), khoản chưa chắc không tính, tiền tiêu trong tháng cộng thêm 10%.',
   thuong: 'Thường: khoản dự kiến tính theo số thường nhận, khoản chưa chắc không tính.',
   'lac-quan': 'Lạc quan: mọi khoản thu tính theo mức cao nhất đã nhập, kể cả khoản chưa chắc.',
 };

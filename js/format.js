@@ -19,6 +19,16 @@ export function moneyShort(n) {
   return neg + a + 'đ';
 }
 
+/** Số tiền trong câu văn: 2400000 → "2,4 triệu"; 850000 → "850 nghìn"; 2500000000 → "2,5 tỷ"; 500 → "500 đồng". */
+export function moneyText(n) {
+  const v = Math.round(Number(n) || 0), a = Math.abs(v), neg = v < 0 ? 'âm ' : '';
+  const trim = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
+  if (a >= 1e9) return neg + trim(a / 1e9) + ' tỷ';
+  if (a >= 999500) return neg + trim(a / 1e6) + ' triệu';
+  if (a >= 1e3) return neg + Math.round(a / 1e3) + ' nghìn';
+  return neg + a + ' đồng';
+}
+
 const WD = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 export const parseDate = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 

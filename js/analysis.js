@@ -14,11 +14,11 @@
 //   • Khoản đóng theo kỳ/quý/năm chia đều theo tháng (spreadMonths, H2) cho hũ, chi linh hoạt, TB/ngày, chuẩn, gợi ý cắt.
 //     Tiền mặt thật (Đã chi ở hero) không chia.
 //   • Insight nào thiếu dữ liệu thì không trả về. Không bịa số.
-import { moneyShort, monthLabel } from './format.js';
+import { moneyShort, moneyText, monthLabel } from './format.js';
 import * as G from './goals.js';
 import * as PRESETS from './data/presets.js';
 import * as SCH from './schedule.js';
-import { PRAISE_TIERS, NO_SURPLUS_LINES, STREAK_BADGES, COPY as PRAISE_COPY } from './data/praise.js';
+import { PRAISE_TIERS, NO_SURPLUS_LINES, STREAK_BADGES, NUDGE_LINES, COPY as PRAISE_COPY, fill as fillCopy } from './data/praise.js';
 
 // ---------------------------------------------------------------- Ngày tháng (chuỗi 'YYYY-MM-DD', giờ địa phương)
 const pad = (n) => String(n).padStart(2, '0');
@@ -1150,7 +1150,7 @@ export function insights({ store, now = new Date(), period = 'month' } = {}) {
     const r = Math.round(cur.savingRate * 100);
     const keptS = cur.income - cur.consumeSpread;
     const savedTxt = keptNote(keptS, cur.saved);
-    const spreadTxt = cur.consumeSpread !== cur.consume ? ' Khoản đóng theo kỳ, năm đã được tính đều theo tháng.' : '';
+    const spreadTxt = cur.consumeSpread !== cur.consume ? ' Các khoản đóng theo quý, theo năm đã được chia đều cho từng tháng.' : '';
     // "để dành thêm" không bao giờ vượt phần thu còn lại sau chi thiết yếu (đã chia đều)
     const essential = sum(spendSpreadIn(D, R.from, R.to).filter((x) => isEssentialTx(x.t) || x.n > 1), (x) => x.v);
     const room = Math.max(0, cur.income - essential - Math.max(0, keptS));
@@ -1158,7 +1158,7 @@ export function insights({ store, now = new Date(), period = 'month' } = {}) {
     else if (r >= 20) add({ id: 'saving-good', priority: 30, kind: 'good', icon: '🐷', title: `Bạn giữ lại được ${r}% thu nhập${savedTxt}`, body: `Tương đương ${moneyShort(keptS)}, đạt mức thường được khuyên (từ 20%).${spreadTxt}`, amount: keptS });
     else {
       const need = Math.round(Math.min(cur.income * 0.2 - keptS, room));
-      if (need >= 50000) add({ id: 'saving-low', priority: 36, kind: 'tip', icon: '🐷', title: `Mới giữ lại được ${r}% thu nhập${savedTxt}`, body: `Mức thường được khuyên là 20%. Bớt chi linh hoạt khoảng ${moneyShort(need)} là chạm mốc đó.${spreadTxt}`, amount: need });
+      if (need >= 50000) add({ id: 'saving-low', priority: 36, kind: 'tip', icon: '🐷', title: `Mới giữ lại được ${r}% thu nhập${savedTxt}`, body: `Mức thường được khuyên là 20%. Mỗi tháng bớt chi tiêu khoảng ${moneyText(need)} là chạm mốc đó.${spreadTxt}`, amount: need });
       else add({ id: 'saving-low', priority: 30, kind: 'tip', icon: '🐷', title: `Mới giữ lại được ${r}% thu nhập${savedTxt}`, body: `Phần lớn thu nhập đang dành cho khoản thiết yếu, khó bớt thêm. Giữ nhịp hiện tại là ổn.${spreadTxt}` });
     }
   }
@@ -1268,9 +1268,9 @@ export function insights({ store, now = new Date(), period = 'month' } = {}) {
       const leftFlex = ff.income - ff.fixed;
       const topTxt = ff.topFixed ? ` Khoản cố định lớn nhất: ${ff.topFixed.label} ${moneyShort(ff.topFixed.amount)}.` : '';
       if (ff.fixedPctIncome > 0.6) add({ id: 'fixed-share', priority: 65, kind: 'warn', icon: '🧱', title: `Khoản cố định ${moneyShort(ff.fixed)}, chiếm ${P(ff.fixedPctIncome)} thu nhập`,
-        body: `Chỉ còn ${moneyShort(Math.max(0, leftFlex))} cho chi linh hoạt. Muốn để dành thêm thì xem lại khoản cố định.${topTxt}`, amount: ff.fixed });
+        body: `Chỉ còn ${moneyText(Math.max(0, leftFlex))} để tiêu trong tháng. Muốn để dành thêm thì nên xem lại các khoản cố định.${topTxt}`, amount: ff.fixed });
       else add({ id: 'fixed-share', priority: 18, kind: 'tip', icon: '🧱', title: `Khoản cố định ${moneyShort(ff.fixed)} (${P(ff.fixedPctIncome)} thu nhập)`,
-        body: `Còn ${moneyShort(Math.max(0, leftFlex))} cho chi linh hoạt.${topTxt}`, amount: ff.fixed });
+        body: `Còn ${moneyText(Math.max(0, leftFlex))} để tiêu trong tháng.${topTxt}`, amount: ff.fixed });
     }
   }
 
@@ -1282,7 +1282,7 @@ export function insights({ store, now = new Date(), period = 'month' } = {}) {
       const bigOut = cf.events.filter((e) => e.kind === 'out').sort((a, b) => a.amount - b.amount)[0];
       const outTxt = bigOut ? ` ${bigOut.label} ${moneyShort(-bigOut.amount)} đến hạn ngày ${dm(bigOut.date)}, nhớ để riêng nhé.` : '';
       if (cf.low.balance < 0) add({ id: 'cashflow', priority: 90, kind: 'warn', icon: '🌊', title: `Có thể hụt ~${moneyShort(-cf.low.balance)} vào ngày ${dm(cf.low.date)}`,
-        body: `Tính từ số dư ${moneyShort(cf.start)} hiện có, các khoản đến hạn và mức chi linh hoạt trung bình ${moneyShort(cf.dailyFlex)}/ngày.${outTxt}`, amount: -cf.low.balance, action: { label: 'Xem 30 ngày tới', href: '#/reports?dim=cashflow' } });
+        body: `Tính từ số dư ${moneyShort(cf.start)} hiện có, các khoản đến hạn và mức chi tiêu trung bình ${moneyText(cf.dailyFlex)} mỗi ngày.${outTxt}`, amount: -cf.low.balance, action: { label: 'Xem 30 ngày tới', href: '#/reports?dim=cashflow' } });
       else if (cf.low.date !== cf.series[0].date && cf.low.balance < cf.start * 0.3) add({ id: 'cashflow', priority: 45, kind: 'tip', icon: '🌊',
         title: `Ngày ${dm(cf.low.date)} số dư có thể xuống ~${moneyShort(cf.low.balance)}`, body: `${nextIn ? `Trước khi nhận ${nextIn.label.toLowerCase()} ngày ${dm(nextIn.date)}.` : ''}${outTxt}`.trim() || 'Theo các khoản đến hạn và mức chi trung bình.', amount: cf.low.balance });
     }
@@ -1571,15 +1571,8 @@ export function review({ store, now = new Date(), period = '3m' } = {}) {
 
 // ---------------------------------------------------------------- Tổng kết theo mốc (docs/ba/PERIOD_REVIEW_YCPT.md, bản 2.11.0)
 const foldTxt = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-/** Số tiền viết trong câu văn: "2,4 triệu", "850 nghìn", "1,2 tỷ" (COPY_FINAL: câu văn không dùng "2,4tr"). */
-export function moneyText(n) {
-  const v = Math.round(Number(n) || 0), a = Math.abs(v), neg = v < 0 ? 'âm ' : '';
-  const t = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
-  if (a >= 1e9) return `${neg}${t(a / 1e9)} tỷ`;
-  if (a >= 1e6) return `${neg}${t(a / 1e6)} triệu`;
-  if (a >= 1e3) return `${neg}${Math.round(a / 1e3)} nghìn`;
-  return `${neg}${a} đồng`;
-}
+/** Số tiền viết trong câu văn ("2,4 triệu", "850 nghìn"): hàm ở js/format.js, xuất lại cho nơi đang dùng. */
+export { moneyText };
 /** Nhóm thu nhập của giao dịch: 'luong' | 'thuong' | 'khac' (theo nguồn thu đã gắn, không có thì theo hạng mục và ghi chú). */
 export function incomeGroupOf(t, incomes = []) {
   if (t.incomeId) {
@@ -1661,7 +1654,7 @@ export function periodReview({ store, R, now = new Date() } = {}) {
     const firstYm = withData[0]?.ym;
     dataNote = withData.length
       ? `Mới có dữ liệu ${withData.length} tháng${firstYm ? ` (từ ${monthLabel(firstYm).toLowerCase()})` : ''}, các số dưới đây tính trên phần đã có.`
-      : 'Kỳ này chưa có dữ liệu.';
+      : 'Khoảng thời gian này chưa có dữ liệu.';
   }
   const untilText = partial ? `tính tới hôm nay (${dmText(today)})` : null;
   const out = {
@@ -1710,28 +1703,28 @@ function yearPicture(D, R, S, rv, { now, end, prevSum }) {
   const span = rv.partial ? 'Từ đầu năm tới nay' : 'Cả năm';
   // ---- điều làm tốt
   if (rv.income > 0 && rv.kept > 0) {
-    if (rv.rate >= 0.2) good.push(`${span} nhà mình giữ lại được ${P(rv.rate)} thu nhập, tức khoảng ${moneyText(rv.kept)}. Đây là mức để dành rất tốt.`);
-    else if (rv.rate >= 0.05) good.push(`${span} vẫn giữ lại được ${moneyText(rv.kept)}, bằng ${P(rv.rate)} thu nhập. Thu đủ chi và còn có phần để ra.`);
+    if (rv.rate >= 0.2) good.push(`${span} nhà mình giữ lại được ${P(rv.rate)} thu nhập, tức khoảng ${moneyText(rv.kept)}. Đây là mức để dành rất tốt, cứ giữ nếp này cho năm sau.`);
+    else if (rv.rate >= 0.05) good.push(`${span} nhà mình vẫn giữ lại được ${moneyText(rv.kept)}, bằng ${P(rv.rate)} thu nhập. Thu đủ chi mà còn có phần để ra, nền như vậy là vững.`);
   }
-  if (rv.dataMonths >= 2 && rv.surplusMonths >= Math.ceil(rv.dataMonths / 2)) good.push(`Có ${rv.surplusMonths}/${rv.dataMonths} tháng còn dư sau khi chi, nhịp chi tiêu khá đều tay.`);
-  if (rv.goalContrib > 0) good.push(`Đã chuyển ${moneyText(rv.goalContrib)} vào các mục tiêu trong năm, tiền có việc rõ ràng nên ít bị tiêu lẫn.`);
-  if (rv.down) good.push(`Khoản ${lc(rv.down.name)} giảm ${moneyText(-rv.down.diff)} so với ${rv.prev?.label || 'năm trước'}.`);
-  if (rv.prev && rv.prev.expensePct != null && rv.prev.expensePct <= -5) good.push(`Tổng chi giảm ${-rv.prev.expensePct}% so với ${rv.prev.label}.`);
+  if (rv.dataMonths >= 2 && rv.surplusMonths >= Math.ceil(rv.dataMonths / 2)) good.push(`Có ${rv.surplusMonths}/${rv.dataMonths} tháng còn dư sau khi chi. Giữ được nhịp đều tay như vậy là không dễ đâu.`);
+  if (rv.goalContrib > 0) good.push(`Trong năm đã chuyển ${moneyText(rv.goalContrib)} vào các mục tiêu. Tiền có việc rõ ràng thì ít bị tiêu lẫn.`);
+  if (rv.down) good.push(`Khoản ${lc(rv.down.name)} giảm ${moneyText(-rv.down.diff)} so với ${lc(rv.prev?.label || 'năm trước')}, một chỗ bớt được đáng kể.`);
+  if (rv.prev && rv.prev.expensePct != null && rv.prev.expensePct <= -5) good.push(`Tổng chi giảm ${-rv.prev.expensePct}% so với ${lc(rv.prev.label)}, tiền đi chậm lại thấy rõ.`);
   if (emergency && emergency.months != null && emergency.months >= emergency.target) good.push(`Quỹ dự phòng đủ khoảng ${String(emergency.months).replace('.', ',')} tháng chi thiết yếu, gặp việc bất ngờ cũng không phải cuống.`);
-  if (good.length < 3 && rv.dataMonths >= 3 && rv.dataMonths === rv.elapsedMonths) good.push(`Tháng nào cũng có ghi chép, nên số liệu tổng kết này sát với thực tế.`);
+  if (good.length < 3 && rv.dataMonths >= 3 && rv.dataMonths === rv.elapsedMonths) good.push(`Tháng nào cũng có ghi chép, nên số liệu tổng kết này sát với thực tế. Chăm như vậy, Kipi cũng phải nể.`);
   // ---- điều nên chú ý
-  if (rv.income > 0 && rv.kept < 0) watch.push(`${span} chi nhiều hơn thu ${moneyText(-rv.kept)}. Năm tới nên xem lại các khoản lớn trước khi chi.`);
-  else if (rv.income > 0 && rv.rate != null && rv.rate < 0.1) watch.push(`Phần để dành mới được ${P(Math.max(0, rv.rate))} thu nhập. Năm tới thử đặt mức để riêng 10% ngay khi nhận lương.`);
+  if (rv.income > 0 && rv.kept < 0) watch.push(`${span} nhà mình chi nhiều hơn thu ${moneyText(-rv.kept)}. Năm tới nên cân nhắc kỹ các khoản lớn trước khi chi.`);
+  else if (rv.income > 0 && rv.rate != null && rv.rate < 0.1) watch.push(`Phần để dành mới được ${P(Math.max(0, rv.rate))} thu nhập. Năm tới thử để riêng 10% ngay khi nhận lương, phần còn lại mới chia cho chi tiêu.`);
   if (rv.deficitMonths > 0 && rv.dataMonths >= 2) {
     const worst = rv.months.filter((m) => m.count > 0 && m.kept < 0).sort((a, b) => a.kept - b.kept)[0];
-    if (worst) watch.push(rv.deficitMonths === 1 ? `${worst.label} chi vượt thu ${moneyText(-worst.kept)}, là tháng duy nhất bị hụt.` : `Có ${rv.deficitMonths} tháng chi vượt thu, hụt nhiều nhất là ${lc(worst.label)} (${moneyText(-worst.kept)}).`);
+    if (worst) watch.push(rv.deficitMonths === 1 ? `${worst.label} chi vượt thu ${moneyText(-worst.kept)}, là tháng duy nhất bị hụt.` : `Có ${rv.deficitMonths} tháng chi vượt thu, hụt nhiều nhất là ${lc(worst.label)} với ${moneyText(-worst.kept)}.`);
   }
-  if (rv.up && rv.up.prev > 0 && rv.up.diff >= 500000 && rv.up.diff / rv.up.prev >= 0.15) watch.push(`Khoản ${lc(rv.up.name)} tăng ${moneyText(rv.up.diff)} so với ${rv.prev?.label || 'năm trước'}.`);
-  if (bigL.length) watch.push(`Có ${bigL.length} khoản chi lớn ngoài dự tính, tổng ${moneyText(big)}. Năm tới nên để dành trước cho những khoản kiểu này.`);
-  if (rv.top[0] && rv.top[0].share > 0.35 && !FIXED_CATS.includes(rv.top[0].id) && !OTHER_CATS.includes(rv.top[0].id)) watch.push(`${rv.top[0].name} chiếm ${P(rv.top[0].share)} tổng chi, phần lớn nhất trong năm.`);
-  if (emergency && emergency.months != null && emergency.months < Math.min(3, emergency.target)) watch.push(`Quỹ dự phòng mới đủ khoảng ${String(emergency.months).replace('.', ',')} tháng chi thiết yếu, mục tiêu nên là ${emergency.target} tháng.`);
+  if (rv.up && rv.up.prev > 0 && rv.up.diff >= 500000 && rv.up.diff / rv.up.prev >= 0.15) watch.push(`Khoản ${lc(rv.up.name)} tăng ${moneyText(rv.up.diff)} so với ${lc(rv.prev?.label || 'năm trước')}. Nên xem lại tăng vì cần thật hay vì tiện tay.`);
+  if (bigL.length) watch.push(`Có ${bigL.length} khoản chi lớn ngoài dự tính, tổng cộng ${moneyText(big)}. Năm tới nên để riêng trước một khoản cho những việc kiểu này.`);
+  if (rv.top[0] && rv.top[0].share > 0.35 && !FIXED_CATS.includes(rv.top[0].id) && !OTHER_CATS.includes(rv.top[0].id)) watch.push(`${rv.top[0].name} chiếm ${P(rv.top[0].share)} tổng chi, nhiều nhất trong năm. Bớt được một chút ở khoản này là thấy ngay.`);
+  if (emergency && emergency.months != null && emergency.months < Math.min(3, emergency.target)) watch.push(`Quỹ dự phòng mới đủ khoảng ${String(emergency.months).replace('.', ',')} tháng chi thiết yếu. Nên dần đưa lên ${emergency.target} tháng để cả nhà yên tâm hơn.`);
   const other = S.byCategory.find((c) => OTHER_CATS.includes(c.id));
-  if (other && other.share > 0.15) watch.push(`"Chi khác" chiếm ${P(other.share)} tổng chi nên chưa rõ tiền đi đâu. Năm tới gắn hạng mục kỹ hơn sẽ dễ xem lại.`);
+  if (other && other.share > 0.15) watch.push(`"Chi khác" chiếm ${P(other.share)} tổng chi nên chưa rõ tiền đi đâu. Năm tới gắn hạng mục kỹ hơn thì xem lại sẽ dễ hơn.`);
   return {
     income: split, fixed, flex, big, bigCount: bigL.length, bigList, bigMin,
     kept: rv.kept, goalContrib: rv.goalContrib, netWorth: netWorthChange, emergency,
@@ -1787,27 +1780,27 @@ export function homeTip({ store, now = new Date(), summary } = {}) {
   const ms = (v) => moneyShort(Math.abs(v));
   const T = sum.today || {}, P = sum.plan || {};
   const cats = sum.allCategories || sum.categories || [];
-  const end = P.ym ? ymd(new Date(Number(P.ym.slice(0, 4)), Number(P.ym.slice(5, 7)), 0)) : today;
+  const end = P.to ? P.to : P.ym ? ymd(new Date(Number(P.ym.slice(0, 4)), Number(P.ym.slice(5, 7)), 0)) : today;
   const list = [];
   const add = (t) => { if (t && !snoozed(t.key)) list.push(t); };
   if (sum.status === 'no-income') {
-    add({ key: 'home-tip:no-income', icon: '💡', text: 'Nhập thu nhập nền (30 giây) để biết mỗi ngày tiêu được bao nhiêu.', action: { label: 'Nhập thu nhập nền', href: '#/profile' } });
+    add({ key: 'home-tip:no-income', icon: '💡', text: 'Nhập thu nhập hằng tháng để biết mỗi ngày tiêu được bao nhiêu. Chỉ mất khoảng 30 giây.', action: { label: 'Nhập thu nhập', href: '#/profile' } });
   } else {
-    if (sum.status === 'short' && P.shortBy > 0) add({ key: `home-tip:short:${ym}`, icon: '⚠️', text: `Tháng này thu nền chưa đủ cho cố định + để dành (thiếu ${ms(P.shortBy)}).`, action: { label: 'Xem lại kế hoạch tháng', href: '#/budgets' } });
-    if (T.monthOver > 0) add({ key: `home-tip:month-over:${ym}`, icon: '🟡', text: `Tháng này đã vượt ${ms(T.monthOver)} ngân sách linh hoạt. Từ nay tới ${dm(end)} chỉ chi thiết yếu nhé.`, action: P.saving?.total > 0 ? { label: `Giảm để dành tháng này ${ms(T.monthOver)}`, kind: 'reduce-saving', amount: T.monthOver } : undefined });
+    if (sum.status === 'short' && P.shortBy > 0) add({ key: `home-tip:short:${ym}`, icon: '⚠️', text: `Thu nhập hằng tháng chưa đủ cho các khoản cố định và phần để dành, còn thiếu ${moneyText(P.shortBy)}.`, action: { label: 'Xem lại kế hoạch tháng', href: '#/budgets' } });
+    if (T.monthOver > 0) add({ key: `home-tip:month-over:${ym}`, icon: '🟡', text: `Tháng này nhà mình đã chi quá kế hoạch ${moneyText(T.monthOver)}. Từ nay tới ${dm(end)}, mình ưu tiên những khoản thật cần.`, action: P.saving?.total > 0 ? { label: `Giảm để dành tháng này ${ms(T.monthOver)}`, kind: 'reduce-saving', amount: T.monthOver } : undefined });
     const overRow = cats.filter((r) => r.over && r.categoryId !== 'khac').sort((a, b) => (b.spent - (b.periodBudget ?? b.budget)) - (a.spent - (a.periodBudget ?? a.budget)))[0];
     if (overRow) {
       const need = Math.ceil((overRow.spent - (overRow.periodBudget ?? overRow.budget)) / 1000) * 1000; // FLEX_ENVELOPES_YCPT: bắt đầu giữa kỳ so với phần của kỳ này
       const donor = cats.filter((r) => r !== overRow && r.left >= need && !r.over).sort((a, b) => b.left - a.left)[0];
       add(donor
-        ? { key: `home-tip:cat-over:${ym}:${overRow.categoryId}`, icon: overRow.icon || '🛍️', text: `${overRow.name} vượt ${ms(need)}. Lấy ${ms(need)} từ ${donor.name} (còn ${ms(donor.left)})?`, action: { label: 'Chuyển hạn mức', kind: 'move-budget', ym, from: donor.categoryId, to: overRow.categoryId, amount: need } }
-        : { key: `home-tip:cat-over:${ym}:${overRow.categoryId}`, icon: overRow.icon || '🛍️', text: `${overRow.name} vượt ${ms(need)} hạn mức tháng. Mấy ngày tới tạm dừng khoản này nhé.` });
+        ? { key: `home-tip:cat-over:${ym}:${overRow.categoryId}`, icon: overRow.icon || '🛍️', text: `${overRow.name} tháng này đã vượt ${moneyText(need)}. Chuyển ${moneyText(need)} từ ${donor.name} sang không? ${donor.name} đang còn ${moneyText(donor.left)}.`, action: { label: 'Chuyển hạn mức', kind: 'move-budget', ym, from: donor.categoryId, to: overRow.categoryId, amount: need } }
+        : { key: `home-tip:cat-over:${ym}:${overRow.categoryId}`, icon: overRow.icon || '🛍️', text: `${overRow.name} tháng này đã vượt ${moneyText(need)}. Mấy ngày tới nhà mình chi ít lại khoản này một chút.` });
     }
     const hot = cats.filter((r) => !r.over && r.pct >= 0.85 && r.budget > 0 && r.categoryId !== 'khac').sort((a, b) => b.pct - a.pct)[0];
-    if (hot) add({ key: `home-tip:cat-hot:${ym}:${hot.categoryId}`, icon: hot.icon || '📦', text: `${hot.name} đã dùng ${Math.round(hot.pct * 100)}% hạn mức tháng, còn ${ms(hot.left)} cho ${T.daysLeft || P.daysLeft || 0} ngày${hot.perDayLeft > 0 ? ` (~${ms(hot.perDayLeft)}/ngày)` : ''}.` });
-    if (T.capped && T.capSurplus >= 100000) add({ key: `home-tip:capped:${ym}`, icon: '🐷', text: `Cuối tháng dư ~${ms(T.capSurplus)} nếu tiêu đúng mức trần ${ms(T.cap)}/ngày: chuyển để dành nhé.`, action: { label: 'Chuyển để dành', kind: 'save-surplus', amount: T.capSurplus } });
-    if (T.projected && T.projected.extra >= 100000) add({ key: `home-tip:projected:${ym}`, icon: '💡', text: `Mỗi ngày tiêu ≤ ${ms(T.projected.x)} thì ${today === end ? 'hôm nay' : 'cuối tháng'} để dành thêm ~${ms(T.projected.extra)}.` });
-    if (sum.streak?.shown) add({ key: `home-tip:streak:${today}`, icon: '🔥', text: `${sum.streak.days} ngày liền trong định mức.` });
+    if (hot) add({ key: `home-tip:cat-hot:${ym}:${hot.categoryId}`, icon: hot.icon || '📦', text: `${hot.name} đã dùng ${Math.round(hot.pct * 100)}% hạn mức tháng, còn ${moneyText(hot.left)} cho ${T.daysLeft || P.daysLeft || 0} ngày${hot.perDayLeft > 0 ? `, tức khoảng ${moneyText(hot.perDayLeft)} mỗi ngày` : ''}.` });
+    if (T.capped && T.capSurplus >= 100000) add({ key: `home-tip:capped:${ym}`, icon: '🐷', text: `Nếu giữ đúng mức mỗi ngày, cuối tháng nhà mình có thể dư khoảng ${moneyText(T.capSurplus)}. Chuyển trước phần này sang để dành không?`, action: { label: 'Chuyển để dành', kind: 'save-surplus', amount: T.capSurplus } });
+    if (T.projected && T.projected.extra >= 100000) add({ key: `home-tip:projected:${ym}`, icon: '💡', text: `Mỗi ngày chi không quá ${moneyText(T.projected.x)} thì ${today === end ? 'hôm nay' : `tới ${dm(end)}`} nhà mình để dành thêm được khoảng ${moneyText(T.projected.extra)}.` });
+    if (sum.streak?.shown) add({ key: `home-tip:streak:${today}`, icon: '🔥', text: `${sum.streak.days} ngày liền chi trong mức mỗi ngày.` });
   }
   // tổng kết tuần / tháng (logic pickTip cũ ở home.js)
   const st = isFn(S.settings) ? S.settings() || {} : {};
@@ -1821,7 +1814,7 @@ export function homeTip({ store, now = new Date(), summary } = {}) {
         const pp = S.budgetPlan(pym, { now: toDate(prevEnd) });
         if (pp.status === 'ok' || pp.status === 'manual') {
           const used = S.flexSpent({ from: pp.start <= prevEnd ? pp.start : pym + '-01', to: prevEnd }), left = pp.flexPeriod - used;
-          text = `${monthLabel(pym)} tiêu linh hoạt ${ms(used)} / ${ms(pp.flexPeriod)}${left > 0 ? `, dư ${ms(left)}` : `, vượt ${ms(left)}`}.`;
+          text = `${monthLabel(pym)} nhà mình đã tiêu ${moneyText(used)} trên ${moneyText(pp.flexPeriod)} tiền tiêu trong tháng${left > 0 ? `, còn dư ${moneyText(left)}` : `, vượt ${moneyText(-left)}`}.`;
           if (left >= 100000) action = { label: 'Chuyển để dành', kind: 'save-surplus', amount: left };
         }
       }
@@ -1829,12 +1822,12 @@ export function homeTip({ store, now = new Date(), summary } = {}) {
     }
   }
   if (st.reports?.weekly !== false && now.getDay() === 1 && txIn(ymd(addDays(now, -7)), ymd(addDays(now, -1))).length >= 3) {
-    add({ key: `home-tip:week:${ymd(addDays(now, -7))}`, icon: '📊', text: 'Tổng kết tuần trước đã sẵn sàng. Một phút xem lại tuần qua mình tiêu thế nào.', action: { label: 'Xem', href: '#/reports?period=week&offset=-1' } });
+    add({ key: `home-tip:week:${ymd(addDays(now, -7))}`, icon: '📊', text: 'Đã có tổng kết tuần trước. Xem qua để tuần này chi tiêu chủ động hơn.', action: { label: 'Xem', href: '#/reports?period=week&offset=-1' } });
   }
   // dọn sổ, hồ sơ, sao lưu
   if (isFn(S.transactions)) {
     const miss = S.transactions({ from: ym + '-01', missing: 'necessity' }).filter((t) => t.categoryId !== SAVING).length;
-    if (miss >= 5) add({ key: 'home-tip:review', icon: '🧹', text: `Dọn sổ: ${miss} khoản chưa có mức cần thiết. Gắn nhanh khoảng 1 phút để gợi ý cắt giảm chính xác hơn.`, action: { label: 'Dọn sổ', href: '#/history?review=1&missing=necessity' } });
+    if (miss >= 5) add({ key: 'home-tip:review', icon: '🧹', text: `Có ${miss} khoản chi chưa đánh dấu mức độ cần thiết. Bổ sung để báo cáo sát hơn.`, action: { label: 'Bổ sung', href: '#/history?review=1&missing=necessity' } });
   }
   if (isFn(S.profileCompletion)) {
     const pc = S.profileCompletion();
@@ -1882,11 +1875,73 @@ export function pickPraise(tier, used = [], rng = Math.random) {
   const idx = free[Math.min(free.length - 1, Math.floor((Number(rng()) || 0) * free.length))];
   return { idx, used: [...u, idx] };
 }
-/** Điền {so}: amountText (VD "2,4tr") hoặc COPY.hiddenAmount khi ẩn số tiền. */
-export function fillPraise(line, amountText) {
-  const hidden = PRAISE_COPY.hiddenAmount;
-  const out = String(line || '').replace(/\{so\}/g, amountText || hidden);
-  return out.startsWith(hidden) ? hidden.charAt(0).toUpperCase() + out.slice(1) : out;
+/** {ca_nam}: số dư × 12, làm tròn tới triệu ("28 triệu"); từ 1 tỷ viết "1,2 tỷ". */
+export function yearlyText(amount) {
+  const y = Math.max(0, Math.round(Number(amount) || 0)) * 12;
+  if (y >= 1e9) return moneyText(y);
+  return `${Math.max(1, Math.round(y / 1e6))} triệu`;
+}
+/** Tên khoản trong câu văn: viết thường chữ đầu ("Đi chợ, siêu thị" → "đi chợ, siêu thị"), trừ tên viết hoa kiểu viết tắt. */
+const lowerName = (s) => { const t = String(s || '').trim(); return t.length > 1 && t[1] === t[1].toUpperCase() && t[1] !== t[1].toLowerCase() ? t : t.charAt(0).toLowerCase() + t.slice(1); };
+/** Khoản giữ tốt nhất: chi ít hơn hạn mức nhiều nhất, phần chi ít hơn từ 10% hạn mức trở lên (bỏ "Khác", khoản chưa tiêu đồng nào). */
+export function bestRow(rows = []) {
+  return arr(rows).filter((r) => r && r.id !== 'khac' && r.budget > 0 && r.spent > 0 && r.diff > 0 && r.diff >= r.budget * 0.1)
+    .sort((a, b) => b.diff - a.diff)[0] || null;
+}
+/**
+ * Biến điền vào lời khen từ kết quả savingsReview: { so, khoan_tot, hon_thang_truoc, ca_nam } (chuỗi đã định dạng câu văn; thiếu → null).
+ * hidden = ảnh chia sẻ không kèm số tiền: {so} = "một khoản", không có {ca_nam}, {hon_thang_truoc}.
+ */
+export function praiseVars(r, { hidden = false } = {}) {
+  const v = Math.max(0, Math.round(Number(r?.surplus) || 0));
+  const delta = r?.prev && Number(r.delta) > 0 ? Math.round(r.delta) : 0;
+  return {
+    so: hidden ? PRAISE_COPY.hiddenAmount : moneyText(v),
+    khoan_tot: r?.best?.name ? lowerName(r.best.name) : null,
+    hon_thang_truoc: hidden || !delta ? null : moneyText(delta),
+    ca_nam: hidden ? null : yearlyText(v),
+  };
+}
+/**
+ * Câu mẫu của bậc theo vị trí idx (0–4), đã chọn câu dự phòng khi thiếu biến: câu 4 (idx 3) → 4b khi không có {khoan_tot};
+ * câu 5 (idx 4) → 5b khi chưa có tháng trước hoặc không hơn tháng trước. Câu 3 (idx 2) cần {ca_nam}: ảnh ẩn số tiền thì dùng 4b.
+ */
+export function praiseTemplate(tier, idx, vars = {}) {
+  const t = tierInfo(tier);
+  if (!t) return praiseLines(tier)[idx] || '';
+  if (idx === 2 && !vars.ca_nam) return t.alt4 || t.lines[2];
+  if (idx === 3 && !vars.khoan_tot) return t.alt4 || t.lines[3];
+  if (idx === 4 && !vars.hon_thang_truoc) return t.alt5 || t.lines[4];
+  return t.lines[idx] || '';
+}
+/** Điền lời khen. vars = object biến (praiseVars) hoặc chuỗi số tiền cho {so} (cách gọi cũ). Câu mở đầu bằng biến thì viết hoa chữ đầu. */
+export function fillPraise(line, vars) {
+  const v = typeof vars === 'object' && vars ? { ...vars } : { so: vars };
+  if (!v.so) v.so = PRAISE_COPY.hiddenAmount;
+  const out = fillCopy(line, v);
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+/** Lời khen hoàn chỉnh cho tháng r (savingsReview, r.praise = { tier, idx }). */
+export function praiseText(r, { hidden = false } = {}) {
+  if (!r?.praise) return '';
+  const vars = praiseVars(r, { hidden });
+  return fillPraise(praiseTemplate(r.praise.tier, r.praise.idx, vars), vars);
+}
+/**
+ * Câu động lực giữa tháng từ savingsForecast f: câu 3 khi còn thiếu ít (≤ 20% số dư dự kiến) để lên bậc sau;
+ * còn lại xen kẽ câu 1 và câu 2 theo ngày (chẵn/lẻ). → { idx, text, vars } (số tiền dạng câu văn).
+ */
+export function nudgeLine(f, now = new Date()) {
+  if (!f || !(f.surplus > 0)) return null;
+  const info = f.info || tierInfo(f.tier);
+  const next = PRAISE_TIERS.find((t) => t.tier === Number(f.tier) + 1) || null;
+  const gap = next ? next.min - f.surplus : null;
+  const vars = { amount: moneyText(f.surplus), badge: info?.badge || '', ngay: f.daysLeft ?? '',
+    con_thieu: gap != null && gap > 0 ? moneyText(gap) : null, badge_sau: next ? fillCopy(PRAISE_COPY.nextBadge, { badge: next.badge }) : null };
+  let idx = now.getDate() % 2 ? 0 : 1;
+  if (idx === 1 && !(Number(f.daysLeft) > 0)) idx = 0;
+  if (gap != null && gap > 0 && gap <= 0.2 * f.surplus) idx = 2;
+  return { idx, text: fillCopy(NUDGE_LINES[idx], vars), vars, next, gap };
 }
 /** Huy hiệu chuỗi đã đạt với chuỗi dài nhất best. */
 export function streakBadges(best = 0) { return STREAK_BADGES.map((b) => ({ ...b, got: best >= b.n })); }

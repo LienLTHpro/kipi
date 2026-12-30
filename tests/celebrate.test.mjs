@@ -1,5 +1,5 @@
-// Test tổng kết kỳ ăn mừng tiết kiệm (docs/ba/SAVINGS_CELEBRATE_YCPT.md §6). Không kiểm nguyên văn câu chữ (bản nháp, UX đang viết lại):
-// chỉ kiểm số lượng, bậc, xoay vòng. Chạy: node tests/celebrate.test.mjs
+// Test tổng kết tháng khen tiết kiệm (docs/ba/SAVINGS_CELEBRATE_YCPT.md §6). Không kiểm nguyên văn câu chữ (chị Li có thể sửa ở js/data/praise.js):
+// chỉ kiểm số lượng, bậc, xoay vòng, cách điền biến và chọn câu 4b/5b, câu động lực. Chạy: node tests/celebrate.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -18,6 +18,7 @@ const { store } = await import('../js/store.js');
 const A = await import('../js/analysis.js');
 const PR = await import('../js/data/praise.js');
 const MD = await import('../js/market-data.js');
+const F = await import('../js/format.js');
 
 let pass = 0, fail = 0;
 function check(name, fn) {
@@ -65,16 +66,67 @@ check('S2: xoay vòng không lặp tới khi hết câu, lần sau không lặp 
   assert.ok(!A.fillPraise('{so} x', '').includes('{so}'));
 });
 
+console.log('Biến trong lời khen, câu 4b/5b, câu động lực (COPY_APPROVED)');
+check('V1: số tiền câu văn và {ca_nam} = dư × 12 làm tròn tới triệu', () => {
+  assert.equal(F.moneyText(2.4e6), '2,4 triệu'); assert.equal(F.moneyText(850000), '850 nghìn'); assert.equal(F.moneyText(999_700), '1 triệu');
+  assert.equal(F.moneyShort(2.4e6), '2,4tr');
+  assert.equal(A.yearlyText(2.35e6), '28 triệu'); assert.equal(A.yearlyText(300000), '4 triệu'); assert.equal(A.yearlyText(30000), '1 triệu');
+  assert.equal(A.yearlyText(100e6), '1,2 tỷ');
+});
+check('V2: {khoan_tot} chỉ khi có khoản chi dưới hạn mức ≥ 10%; tên viết thường chữ đầu', () => {
+  const rows = [{ id: 'an-uong', name: 'Ăn uống', budget: 3e6, spent: 2.8e6, diff: 2e5 }, { id: 'di-cho', name: 'Đi chợ, siêu thị', budget: 2e6, spent: 1.5e6, diff: 5e5 },
+    { id: 'khac', name: 'Khác', budget: 1e6, spent: 1e5, diff: 9e5 }, { id: 'cafe', name: 'Cafe', budget: 5e5, spent: 0, diff: 5e5 }];
+  assert.equal(A.bestRow(rows).id, 'di-cho', 'bỏ Khác, bỏ khoản chưa tiêu');
+  assert.equal(A.bestRow([rows[0]]), null, 'dưới 10% → không có khoản nổi bật');
+  const v = A.praiseVars({ surplus: 2.4e6, best: { name: 'Đi chợ, siêu thị' }, prev: { surplus: 2e6 }, delta: 4e5 });
+  assert.deepEqual(v, { so: '2,4 triệu', khoan_tot: 'đi chợ, siêu thị', hon_thang_truoc: '400 nghìn', ca_nam: '29 triệu' });
+});
+check('V3: câu 4 → 4b khi không có khoản nổi bật; câu 5 → 5b khi chưa có tháng trước hoặc không hơn tháng trước', () => {
+  for (const t of PR.PRAISE_TIERS) {
+    assert.equal(t.lines.length, 5, `bậc ${t.tier} có 5 câu`); assert.ok(t.alt4 && t.alt5);
+    assert.ok(t.lines[3].includes('{khoan_tot}') && t.lines[4].includes('{hon_thang_truoc}') && t.lines[2].includes('{ca_nam}'));
+    assert.ok(!t.alt4.includes('{khoan_tot}') && !t.alt5.includes('{hon_thang_truoc}'));
+  }
+  const base = { surplus: 3.5e6, praise: { tier: 4 } };
+  const tpl = (r, idx) => A.praiseTemplate(4, idx, A.praiseVars(r));
+  const T4 = PR.PRAISE_TIERS[3];
+  assert.equal(tpl({ ...base, best: { name: 'Cafe' } }, 3), T4.lines[3]);
+  assert.equal(tpl(base, 3), T4.alt4);
+  assert.equal(tpl({ ...base, prev: { surplus: 3e6 }, delta: 5e5 }, 4), T4.lines[4]);
+  assert.equal(tpl({ ...base, prev: null, delta: null }, 4), T4.alt5, 'chưa có tháng trước');
+  assert.equal(tpl({ ...base, prev: { surplus: 4e6 }, delta: -5e5 }, 4), T4.alt5, 'kém tháng trước');
+  assert.equal(tpl({ ...base, prev: { surplus: 3.5e6 }, delta: 0 }, 4), T4.alt5, 'bằng tháng trước');
+  for (let idx = 0; idx < 5; idx++) {
+    const txt = A.praiseText({ ...base, best: { name: 'Cafe' }, prev: { surplus: 3e6 }, delta: 5e5, praise: { tier: 4, idx } });
+    assert.ok(!/\{\w+\}/.test(txt), `không còn chỗ trống: ${txt}`); assert.equal(txt[0], txt[0].toUpperCase());
+    const hid = A.praiseText({ ...base, best: { name: 'Cafe' }, prev: { surplus: 3e6 }, delta: 5e5, praise: { tier: 4, idx } }, { hidden: true });
+    assert.ok(!/\d/.test(hid), `ảnh ẩn số tiền không lộ số: ${hid}`);
+  }
+  assert.ok(A.praiseText({ surplus: 0, praise: { tier: 0, idx: 1 } }).length > 10, 'tháng không dư có câu');
+});
+check('V4: câu động lực 3 chỉ khi còn thiếu ≤ 20% số dư dự kiến; còn lại câu 1/2 có {ngay}', () => {
+  const info = A.tierInfo(3);
+  let n = A.nudgeLine({ surplus: 2.6e6, tier: 3, info, daysLeft: 9 }, new Date(2027, 0, 15));
+  assert.equal(n.idx, 2); assert.equal(n.vars.con_thieu, '400 nghìn'); assert.ok(n.vars.badge_sau.includes(A.tierInfo(4).badge)); assert.ok(!/\{\w+\}/.test(n.text));
+  n = A.nudgeLine({ surplus: 2.2e6, tier: 3, info, daysLeft: 9 }, new Date(2027, 0, 15));
+  assert.equal(n.idx, 0, 'thiếu 800k > 20% của 2,2tr'); assert.ok(n.text.includes('2,2 triệu'));
+  n = A.nudgeLine({ surplus: 2.2e6, tier: 3, info, daysLeft: 9 }, new Date(2027, 0, 16));
+  assert.equal(n.idx, 1); assert.ok(n.text.includes('9'));
+  n = A.nudgeLine({ surplus: 25e6, tier: 8, info: A.tierInfo(8), daysLeft: 3 }, new Date(2027, 0, 15));
+  assert.notEqual(n.idx, 2, 'bậc cao nhất không có bậc sau');
+});
+
 console.log('Phần dư của kỳ (S3, S4)');
 check('S3: linh hoạt 15tr, chi 12tr → dư 3tr, bậc 4, khoản giỏi nhất', () => {
   family();
   const F = store.budgetPlan('2027-01', { now: at(2, 2) }).flexMonth;
   assert.equal(F, 15e6);
-  spend(9e6); spend(3e6, { cat: 'di-cho' });
+  spend(9.5e6); spend(2.5e6, { cat: 'di-cho' });
   const s = store.periodSavings('2027-01', { now: at(2, 2) });
   assert.equal(s.status, 'ok'); assert.equal(s.flexBudget, 15e6); assert.equal(s.flexSpent, 12e6);
   assert.equal(s.surplus, 3e6); assert.equal(s.tier, 4); assert.equal(s.overs.length, 1, 'ăn ngoài vượt phần của khoản');
-  assert.ok(s.best && s.best.diff >= 50000 && s.best.id === 'di-cho' && s.best.spent > 0, 'khoản giỏi nhất phải là khoản có tiêu');
+  assert.ok(s.best && s.best.id === 'di-cho' && s.best.spent > 0, 'khoản giỏi nhất phải là khoản có tiêu');
+  assert.ok(s.best.diff >= s.best.budget * 0.1, 'chi ít hơn hạn mức từ 10% trở lên');
   assert.equal(store.periodSavings('2027-02', { now: at(2, 2) }).status, 'running');
 });
 check('S3: chi 16tr → không dư, có khoản vượt', () => {

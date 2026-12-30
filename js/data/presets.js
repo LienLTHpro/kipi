@@ -451,28 +451,28 @@ export function flexOf({ income, fixed = 0, saving = 0, boost = 0 } = {}) {
  * cadence = nhịp mặc định ('day' | 'week' | 'month'); 'khac' = phần còn lại (mọi hạng mục chưa thuộc khoản nào). alt = gợi ý thay thế khi sắp hết.
  */
 export const FLEX_ENVELOPES = [
-  { id: 'an-uong', name: 'Ăn uống', icon: '🍜', categoryIds: ['an-uong'], cadence: 'day', hint: 'ăn ngoài, liên hoan, gọi đồ ăn', alt: 'nấu ở nhà vài bữa sẽ vừa ngân sách' },
-  { id: 'cafe', name: 'Cafe', icon: '☕', categoryIds: ['cafe'], cadence: 'day', hint: 'cà phê, trà sữa, gặp gỡ', alt: 'pha ở nhà vài hôm là vừa' },
-  { id: 'di-cho', name: 'Đi chợ & nấu ở nhà', icon: '🛒', categoryIds: ['di-cho'], cadence: 'week', hint: 'chợ, siêu thị, thịt rau', alt: 'tận dụng đồ còn trong tủ lạnh' },
-  { id: 'do-dung', name: 'Đồ dùng gia đình', icon: '🧴', categoryIds: ['do-dung'], cadence: 'month', hint: 'giấy, nước giặt, xà phòng', alt: 'món còn dùng được thì để đầu kỳ sau' },
-  { id: 'di-lai', name: 'Đi lại, xăng xe', icon: '🛵', categoryIds: ['di-lai'], cadence: 'week', hint: 'xăng, gửi xe, grab', alt: 'gom việc đi một chuyến cho đỡ xăng' },
-  { id: 'con-cai', name: 'Con cái', icon: '🧒', categoryIds: ['con-cai', 'hoc-tap'], cadence: 'month', hint: 'sữa, bỉm, đồ học', alt: 'món chưa gấp để sang kỳ sau' },
-  { id: 'giai-tri', name: 'Đi chơi & giải trí', icon: '🎬', categoryIds: ['giai-tri'], cadence: 'month', hint: 'phim, du lịch, đi chơi', alt: 'chọn hoạt động miễn phí cuối tuần này' },
-  { id: 'mua-sam', name: 'Mua sắm cá nhân', icon: '🛍️', categoryIds: ['mua-sam'], cadence: 'month', hint: 'quần áo, giày, online', alt: 'món chưa gấp để sang tháng sau' },
-  { id: 'linh-tinh', name: 'Mua linh tinh', icon: '🧺', categoryIds: ['linh-tinh'], cadence: 'month', hint: 'lặt vặt, tạp hóa', alt: 'ghi ra giấy, mua gộp một lần' },
-  { id: 'lam-dep', name: 'Làm đẹp', icon: '💇', categoryIds: ['lam-dep'], cadence: 'month', hint: 'tóc, spa, mỹ phẩm', alt: 'dời lịch làm đẹp sang kỳ sau' },
-  { id: 'suc-khoe', name: 'Sức khỏe', icon: '💊', categoryIds: ['suc-khoe'], cadence: 'month', hint: 'thuốc, khám, gym', alt: 'khoản sức khỏe cần thì cứ chi, bớt khoản khác' },
-  { id: 'hieu-hi', name: 'Hiếu hỉ, biếu', icon: '🎁', categoryIds: ['hieu-hi', 'phung-duong', 'tho-cung', 'tu-thien'], cadence: 'month', hint: 'đám cưới, quà, lễ', alt: 'lấy bớt từ khoản mua sắm hoặc giải trí' },
-  { id: 'khac', name: 'Khác', icon: '📦', categoryIds: [], cadence: 'month', hint: 'mọi khoản còn lại', alt: '' },
+  { id: 'an-uong', name: 'Ăn uống', icon: '🍜', categoryIds: ['an-uong'], cadence: 'day', hint: 'ăn ngoài cùng gia đình, đi ăn với bạn bè, liên hoan, gọi đồ ăn qua app', alt: 'Nấu ở nhà vài bữa là giữ được trong hạn mức.' },
+  { id: 'cafe', name: 'Cafe', icon: '☕', categoryIds: ['cafe'], cadence: 'day', hint: 'đi cà phê, gặp gỡ bạn bè, ngồi thư giãn, trà sữa, đồ uống', alt: 'Vài hôm tới pha cà phê ở nhà, hoặc hẹn bạn đi dạo thay vì ngồi quán.' },
+  { id: 'di-cho', name: 'Đi chợ, siêu thị', icon: '🛒', categoryIds: ['di-cho'], cadence: 'week', hint: 'chợ, siêu thị, thịt cá, rau củ, gạo, gia vị', alt: 'Tận dụng đồ còn trong tủ lạnh trước khi mua thêm.' },
+  { id: 'do-dung', name: 'Đồ dùng gia đình', icon: '🧴', categoryIds: ['do-dung'], cadence: 'month', hint: 'giấy, nước giặt, xà phòng, đồ dùng lặt vặt trong bếp, nhà tắm', alt: 'Món nào còn dùng được thì để sang đầu tháng sau hãy mua.' },
+  { id: 'di-lai', name: 'Đi lại, xăng xe', icon: '🛵', categoryIds: ['di-lai'], cadence: 'week', hint: 'xăng, gửi xe, xe ôm công nghệ, vé xe', alt: 'Gom các việc cần đi vào một chuyến cho đỡ xăng.' },
+  { id: 'con-cai', name: 'Con cái', icon: '🧒', categoryIds: ['con-cai', 'hoc-tap'], cadence: 'month', hint: 'sữa, bỉm, đồ dùng học tập, học thêm', alt: 'Món nào chưa gấp thì để sang tháng sau.' },
+  { id: 'giai-tri', name: 'Đi chơi, giải trí', icon: '🎬', categoryIds: ['giai-tri'], cadence: 'month', hint: 'xem phim, đi chơi cuối tuần, du lịch', alt: 'Cuối tuần này thử chọn chỗ chơi miễn phí.' },
+  { id: 'mua-sam', name: 'Mua sắm cá nhân', icon: '🛍️', categoryIds: ['mua-sam'], cadence: 'month', hint: 'quần áo, giày dép, mua hàng online', alt: 'Món nào chưa gấp thì để sang tháng sau.' },
+  { id: 'linh-tinh', name: 'Mua linh tinh', icon: '🧺', categoryIds: ['linh-tinh'], cadence: 'month', hint: 'đồ lặt vặt, tạp hóa nhỏ', alt: 'Ghi ra giấy rồi mua gộp một lần.' },
+  { id: 'lam-dep', name: 'Làm đẹp', icon: '💇', categoryIds: ['lam-dep'], cadence: 'month', hint: 'làm tóc, spa, mỹ phẩm', alt: 'Dời lịch làm đẹp sang tháng sau.' },
+  { id: 'suc-khoe', name: 'Sức khỏe', icon: '💊', categoryIds: ['suc-khoe'], cadence: 'month', hint: 'thuốc, khám bệnh, tập luyện', alt: 'Khoản sức khỏe cần thì cứ chi, mình bớt ở khoản khác.' },
+  { id: 'hieu-hi', name: 'Hiếu hỉ, biếu tặng', icon: '🎁', categoryIds: ['hieu-hi', 'phung-duong', 'tho-cung', 'tu-thien'], cadence: 'month', hint: 'đám cưới, đám hiếu, quà biếu, biếu bố mẹ, lễ giỗ, từ thiện', alt: 'Lấy bớt từ khoản mua sắm hoặc đi chơi.' },
+  { id: 'khac', name: 'Khác', icon: '📦', categoryIds: [], cadence: 'month', hint: 'những khoản chưa thuộc mục nào ở trên', alt: '' },
 ];
 /**
  * §5.1: ba mẫu chia phần linh hoạt (% theo khoản, tổng 100). Giả định & nguồn: docs/ba/FLEX_ENVELOPES_YCPT.md §5.1.
  */
 /** Tên 3 mẫu: gom một chỗ để team UX thay (name = tên đầy đủ, short = chip, desc = dòng phụ). */
 export const FLEX_PRESET_NAMES = {
-  'ban-ron': { name: 'Nhà bận — ăn ngoài nhiều', short: 'Nhà bận', desc: 'Ít nấu, hay ăn ngoài, gọi đồ ăn' },
-  'nau-nha': { name: 'Nấu ở nhà là chính', short: 'Nấu ở nhà', desc: 'Đi chợ nấu ăn, thỉnh thoảng ăn ngoài' },
-  'can-bang': { name: 'Cân bằng', short: 'Cân bằng', desc: 'Vừa nấu vừa ăn ngoài' },
+  'ban-ron': { name: 'Ăn ngoài là chính', short: 'Ăn ngoài là chính', desc: 'Ít khi nấu, thường ăn ngoài hoặc gọi đồ qua app' },
+  'nau-nha': { name: 'Cơm nhà là chính', short: 'Cơm nhà là chính', desc: 'Đi chợ nấu ăn hằng ngày, thỉnh thoảng mới ăn ngoài' },
+  'can-bang': { name: 'Lúc cơm nhà, lúc ăn ngoài', short: 'Cân bằng', desc: 'Có bữa nấu ở nhà, có bữa ăn ngoài, tùy lịch từng tuần' },
 };
 export const FLEX_PRESETS = [
   { id: 'ban-ron', ...FLEX_PRESET_NAMES['ban-ron'], icon: '🏃',

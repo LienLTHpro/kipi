@@ -1,12 +1,13 @@
 // Trang chủ "mở là thấy" (docs/ba/HOME_DASHBOARD_YCPT.md §4): Hôm nay còn tiêu được (số to duy nhất) → Tuần này · Tháng này · Để dành
 // → Ngân sách theo khoản (top 5) → 1 gợi ý có số → Gõ · Ảnh · Dán → Sắp đến hạn / Chia thưởng → Gần đây → Thị trường 1 dòng.
 // Số liệu chỉ lấy từ store.homeSummary() (Gói Lõi). Store cũ chưa có thì dùng bản dự phòng tại chỗ theo đúng công thức YCPT §3.
-import { money, moneyShort, dateLabel, greeting, monthLabel, escapeHTML } from '../format.js';
+import { money, moneyShort, moneyText, dateLabel, greeting, monthLabel, escapeHTML } from '../format.js';
 import { upcomingOf, monthPlanOf, warningText, cautiousOf, inSplit, isBaseSrc } from './reports.js';
 import { marketTeaser } from './market.js';
 import * as SCH from '../schedule.js';
 import { incomeBaseOf } from '../data/presets.js';
-import { COPY as PRAISE_COPY, fill as fillCopy, CELEBRATE_ENABLED } from '../data/praise.js';
+import { COPY as PRAISE_COPY, NUDGE_LINES, fill as fillCopy, CELEBRATE_ENABLED } from '../data/praise.js';
+import { nudgeLine } from '../analysis.js';
 
 const WD = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 const pad = (n) => String(n).padStart(2, '0');
@@ -30,10 +31,10 @@ const FIXED_CATS = ['nha-cua', 'hoa-don', 'bao-hiem', 'tra-no'];
 const FLEX_SPLIT = [
   { id: 'an-uong', name: 'Ăn uống & đi chợ', icon: '🍚', cats: ['an-uong', 'di-cho'], pct: 40 },
   { id: 'mua-sam', name: 'Mua sắm', icon: '🛍️', cats: ['mua-sam', 'lam-dep'], pct: 12 },
-  { id: 'di-lai', name: 'Đi lại', icon: '🛵', cats: ['di-lai'], pct: 10 },
+  { id: 'di-lai', name: 'Đi lại, xăng xe', icon: '🛵', cats: ['di-lai'], pct: 10 },
   { id: 'con-cai', name: 'Con cái', icon: '🧒', cats: ['con-cai', 'hoc-tap'], pct: 10 },
-  { id: 'hieu-hi', name: 'Hiếu hỉ, biếu', icon: '🎁', cats: ['hieu-hi', 'phung-duong', 'tho-cung', 'tu-thien'], pct: 8 },
-  { id: 'giai-tri', name: 'Giải trí', icon: '🎬', cats: ['giai-tri'], pct: 8 },
+  { id: 'hieu-hi', name: 'Hiếu hỉ, biếu tặng', icon: '🎁', cats: ['hieu-hi', 'phung-duong', 'tho-cung', 'tu-thien'], pct: 8 },
+  { id: 'giai-tri', name: 'Đi chơi, giải trí', icon: '🎬', cats: ['giai-tri'], pct: 8 },
   { id: 'suc-khoe', name: 'Sức khỏe', icon: '💊', cats: ['suc-khoe'], pct: 5 },
 ];
 const KHAC_PCT = 7;
@@ -250,24 +251,24 @@ function tipFb(store, sum, now) {
   const { today: g, plan } = sum;
   if (plan.status === 'no-income' || plan.status === 'short') return null;
   const end = `${dm(`${plan.ym}-${pad(plan.days)}`)}`;
-  if (g.monthOver) return { key: 'flex-over', icon: '🧭', text: `Tháng này đã vượt ${moneyShort(g.monthOver)} ngân sách linh hoạt. Từ nay tới ${end} chỉ chi thiết yếu nhé.` };
+  if (g.monthOver) return { key: 'flex-over', icon: '🧭', text: `Tháng này nhà mình đã chi quá kế hoạch ${moneyText(g.monthOver)}. Từ nay tới ${end}, mình ưu tiên những khoản thật cần.` };
   const cats = sortCats(sum.categoriesAll || sum.categories || []);
   const over = cats.find((c) => c.left < 0);
   if (over) {
     const donor = cats.filter((c) => c !== over && c.left >= -over.left && c.categoryId !== 'khac').sort((a, b) => b.left - a.left)[0];
-    if (donor) return { key: `cat-over:${over.categoryId}`, icon: '🔁', text: `${over.name} tháng này vượt ${moneyShort(-over.left)}. Lấy ${moneyShort(-over.left)} từ ${donor.name} (còn ${moneyShort(donor.left)})?`, action: { kind: 'move-budget', label: 'Chuyển hạn mức', from: donor.categoryId, to: over.categoryId, amount: -over.left } };
-    return { key: `cat-over:${over.categoryId}`, icon: '🔁', text: `${over.name} tháng này vượt ${moneyShort(-over.left)}. Mấy ngày tới bớt khoản này nhé.` };
+    if (donor) return { key: `cat-over:${over.categoryId}`, icon: '🔁', text: `${over.name} tháng này đã vượt ${moneyText(-over.left)}. Chuyển ${moneyText(-over.left)} từ ${donor.name} sang không? ${donor.name} đang còn ${moneyText(donor.left)}.`, action: { kind: 'move-budget', label: 'Chuyển hạn mức', from: donor.categoryId, to: over.categoryId, amount: -over.left } };
+    return { key: `cat-over:${over.categoryId}`, icon: '🔁', text: `${over.name} tháng này đã vượt ${moneyText(-over.left)}. Mấy ngày tới nhà mình chi ít lại khoản này một chút.` };
   }
   const warm = cats.find((c) => c.pct >= 0.85 && c.left > 0);
-  if (warm) return { key: `cat-warn:${warm.categoryId}`, icon: '🟠', text: `${warm.name} còn ${moneyShort(warm.left)} cho ${g.daysLeft} ngày, mỗi ngày ~${moneyShort(r1k(warm.perDayLeft))}.` };
-  if (g.capped && g.capSurplus >= 100000) return { key: 'capped', icon: '🐷', text: `Cuối tháng dư ~${moneyShort(g.capSurplus)} nếu tiêu đúng mức trần. Chuyển để dành nhé.`, action: { kind: 'save-surplus', label: 'Chuyển để dành', amount: g.capSurplus } };
+  if (warm) return { key: `cat-warn:${warm.categoryId}`, icon: '🟠', text: `${warm.name} còn ${moneyText(warm.left)} cho ${g.daysLeft} ngày, tức khoảng ${moneyText(r1k(warm.perDayLeft))} mỗi ngày.` };
+  if (g.capped && g.capSurplus >= 100000) return { key: 'capped', icon: '🐷', text: `Nếu giữ đúng mức mỗi ngày, cuối tháng nhà mình có thể dư khoảng ${moneyText(g.capSurplus)}. Chuyển trước phần này sang để dành không?`, action: { kind: 'save-surplus', label: 'Chuyển để dành', amount: g.capSurplus } };
   if (g.projected) {
     const isNewStart = plan.start.slice(0, 7) === plan.ym && plan.start > `${plan.ym}-01` && dayDiff(plan.start, ymd(now)) < 7;
     return { key: 'projected', icon: '💡', text: isNewStart
-      ? `Tiêu ≤ ${moneyShort(g.projected.x)}/ngày thì tới ${end} để dành thêm ~${moneyShort(g.projected.extra)}.`
-      : `Mỗi ngày tiêu ≤ ${moneyShort(g.projected.x)} thì cuối tháng để dành thêm ~${moneyShort(g.projected.extra)}.` };
+      ? `Mỗi ngày chi không quá ${moneyText(g.projected.x)} thì tới ${end} nhà mình để dành thêm được khoảng ${moneyText(g.projected.extra)}.`
+      : `Mỗi ngày chi không quá ${moneyText(g.projected.x)} thì cuối tháng nhà mình để dành thêm được khoảng ${moneyText(g.projected.extra)}.` };
   }
-  if (g.surplus < -100000) return { key: 'pace', icon: '🌱', text: `Đang tiêu nhanh hơn định mức ${moneyShort(-g.surplus)}. Mấy ngày tới bớt ~${moneyShort(r1k(-g.surplus / Math.max(1, g.daysLeft)))}/ngày là kịp.` };
+  if (g.surplus < -100000) return { key: 'pace', icon: '🌱', text: `Tháng này đang chi nhanh hơn kế hoạch ${moneyText(-g.surplus)}. Mấy ngày tới, mỗi ngày bớt khoảng ${moneyText(r1k(-g.surplus / Math.max(1, g.daysLeft)))} là cân lại được.` };
   return null;
 }
 /** Khuôn homeSummary (YCPT §5.1) tính tại chỗ. */
@@ -346,11 +347,11 @@ export function render(root, ctx) {
     if (s.reports?.weekly && now.getDay() === 1) {
       const key = `home-tip:week:${ymd(now)}`;
       if (!snoozed(key) && store.transactions({ from: ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7)) }).length >= 3) {
-        return { key, icon: '📊', text: 'Tổng kết tuần trước đã sẵn sàng. Tuần mới, bắt đầu lại nhé.', action: { label: 'Xem', href: '#/reports?period=week&offset=-1' } };
+        return { key, icon: '📊', text: 'Đã có tổng kết tuần trước. Xem qua để tuần này chi tiêu chủ động hơn.', action: { label: 'Xem', href: '#/reports?period=week&offset=-1' } };
       }
     }
     const miss = store.transactions({ from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), missing: 'necessity' }).filter((t) => t.categoryId !== 'tiet-kiem').length;
-    if (miss >= 5 && !snoozed('home-tip:review')) return { key: 'home-tip:review', icon: '🧹', text: `Dọn sổ: ${miss} khoản chưa có mức cần thiết.`, action: { label: 'Dọn sổ', href: '#/history?review=1&missing=necessity' } };
+    if (miss >= 5 && !snoozed('home-tip:review')) return { key: 'home-tip:review', icon: '🧹', text: `Có ${miss} khoản chi chưa đánh dấu mức độ cần thiết. Bổ sung để báo cáo sát hơn.`, action: { label: 'Bổ sung', href: '#/history?review=1&missing=necessity' } };
     if (has(store, 'profileCompletion')) {
       const pc = store.profileCompletion();
       if (pc.pct < 80) {
@@ -425,7 +426,7 @@ export function render(root, ctx) {
       ${!blank && status !== 'no-income' && h?.envAlert ? envAlertHTML(h.envAlert) : ''}
       ${!blank && status !== 'no-income' ? catsHTML(h, now) : ''}
       ${tip || streak ? tipHTML(tip, streak) : ''}
-      ${quickHTML()}${noTx ? '<p class="home-guide">Kipi tự hiểu số tiền, hạng mục và ghi giúp bạn.</p>' : ''}
+      ${quickHTML()}${noTx ? '<p class="home-guide">Cứ nói hoặc gõ như bình thường, Kipi sẽ nhận ra số tiền, hạng mục và ghi giúp bạn.</p>' : ''}
 
       ${wfs.length ? windfallHTML(wfs) : ''}
       ${showTl ? timelineHTML(tl) : ''}
@@ -494,8 +495,12 @@ export function render(root, ctx) {
     if (store.settings().savingsNudge === false || !has(store, 'savingsForecast')) return '';
     let f = null; try { f = store.savingsForecast(now); } catch (e) { console.warn('savingsForecast', e); }
     if (!f || f.dismissed || !f.info) return '';
-    const txt = escapeHTML(fillCopy(PRAISE_COPY.nudge, { amount: '\u0000A', badge: '\u0000B', emoji: f.info.emoji }))
-      .replace('\u0000A', `<b>${escapeHTML(moneyShort(f.surplus))}</b>`).replace('\u0000B', escapeHTML(f.info.badge));
+    const nl = nudgeLine(f, now);
+    if (!nl) return '';
+    // số tiền in đậm: điền bằng mốc rồi thay sau khi escape
+    const marks = { amount: '\u0000A', con_thieu: '\u0000C' };
+    const txt = escapeHTML(`${f.info.emoji} ` + fillCopy(NUDGE_LINES[nl.idx] || '', { ...nl.vars, ...marks }))
+      .replace('\u0000A', `<b>${escapeHTML(nl.vars.amount)}</b>`).replace('\u0000C', `<b>${escapeHTML(nl.vars.con_thieu || '')}</b>`);
     return `<p class="home-nudge" role="status"><span class="home-nudge__t">${txt}</span>
       <button type="button" class="icon-btn" data-nudge-x="${escapeHTML(f.ym)}" aria-label="${escapeHTML(PRAISE_COPY.nudgeHide)}">${ui.icon('close', 16)}</button></p>`;
   }
@@ -512,16 +517,16 @@ export function render(root, ctx) {
         <p class="home-hero__amt money" data-hero-amt data-v="${Math.round(spent)}">${money(Math.round(spent))}</p>
         <p class="home-hero__meta">Tháng này đã tiêu <b>${moneyShort(month?.spent || 0)}</b></p>
         <div class="home-hero__setup-row">
-          <a class="home-hero__setup" href="#/profile?section=incomes">Nhập thu nhập nền (30 giây) để biết mỗi ngày tiêu được bao nhiêu ${ui.icon('chevron', 16)}</a>
+          <a class="home-hero__setup" href="#/profile?section=incomes">Nhập thu nhập hằng tháng để biết mỗi ngày tiêu được bao nhiêu. Chỉ mất khoảng 30 giây. ${ui.icon('chevron', 16)}</a>
           <button type="button" class="home-hero__alt" data-manual>Hoặc nhập thẳng ngân sách tháng</button>
         </div>
       </section>`;
     }
     if (st === 'short') {
-      return `<section class="card card--hero home-hero is-warn" data-hero role="button" tabindex="0" aria-label="Thu nhập nền tháng này chưa đủ cho cố định và để dành, thiếu ${moneyShort(plan.shortBy)}. Chạm để xem kế hoạch tháng">
-        <div class="home-hero__top"><p class="home-hero__label">Tháng này thu nền còn thiếu</p>${more}</div>
+      return `<section class="card card--hero home-hero is-warn" data-hero role="button" tabindex="0" aria-label="Thu nhập tháng này chưa đủ cho các khoản cố định và phần để dành, còn thiếu ${moneyShort(plan.shortBy)}. Chạm để xem kế hoạch tháng">
+        <div class="home-hero__top"><p class="home-hero__label">Thu nhập tháng này chưa đủ</p>${more}</div>
         <p class="home-hero__amt money" data-hero-amt data-v="${Math.round(plan.shortBy)}">${money(Math.round(plan.shortBy))}</p>
-        <p class="home-hero__meta">để đủ cố định ${moneyShort(plan.fixed.total)} + để dành ${moneyShort(plan.saving.total)} mỗi tháng</p>
+        <p class="home-hero__meta">Còn thiếu cho các khoản cố định (${moneyShort(plan.fixed.total)}) và phần để dành (${moneyShort(plan.saving.total)})</p>
         <p class="home-hero__meta2">Hôm nay đã tiêu ${moneyShort(g.spentToday)} · <a class="home-hero__lnk" href="#" data-plan>Xem lại kế hoạch tháng</a></p>
       </section>`;
     }
@@ -530,21 +535,21 @@ export function render(root, ctx) {
     const amt = over ? 0 : overToday ? -g.leftToday : Math.max(0, g.leftToday);
     const pct = g.cap > 0 ? Math.min(100, (g.spentToday / g.cap) * 100) : g.spentToday > 0 ? 100 : 0;
     const level = over ? 'is-over' : g.level === 'tight' ? 'is-warn' : '';
-    const badge = over ? `<span class="badge badge--gold">Tháng này đã vượt ${moneyShort(g.monthOver)} ngân sách linh hoạt</span>`
-      : overToday ? '<span class="badge badge--warn">Hôm nay hơi quá</span>'
-      : g.level === 'tight' ? '<span class="badge badge--warn">Mấy ngày tới siết nhẹ</span>' : '';
+    const badge = over ? `<span class="badge badge--gold">Tháng này đã chi quá kế hoạch ${moneyShort(g.monthOver)}</span>`
+      : overToday ? '<span class="badge badge--warn">Hôm nay đã chi quá mức</span>'
+      : g.level === 'tight' ? '<span class="badge badge--warn">Mấy ngày tới nên chi bớt lại</span>' : '';
     const label = over ? 'Hôm nay còn tiêu được' : overToday ? 'Hôm nay đã quá mức' : g.capped ? 'Hôm nay còn tiêu được (tối đa)' : 'Hôm nay còn tiêu được';
     const remain = Math.max(0, g.remainingStart - g.spentToday);
     const line2 = over
-      ? `Định mức ${moneyShort(r1k(g.norm))}/ngày · tới ${dm(plan.to || `${plan.ym}-${pad(plan.days)}`)} chỉ chi thiết yếu`
-      : `Định mức ${moneyShort(r1k(g.norm))}/ngày · còn ${moneyShort(remain)}/${g.daysLeft} ngày`;
-    const aria = over ? `Tháng này đã vượt ${moneyShort(g.monthOver)} ngân sách linh hoạt` : overToday ? `Hôm nay đã quá mức ${moneyShort(amt)}` : `Hôm nay còn tiêu được ${money(amt)}`;
+      ? `Mức mỗi ngày ${moneyShort(r1k(g.norm))} · Từ nay tới ${dm(plan.to || `${plan.ym}-${pad(plan.days)}`)}, nên ưu tiên khoản thật cần`
+      : `Mức mỗi ngày ${moneyShort(r1k(g.norm))} · Còn ${moneyShort(remain)} cho ${g.daysLeft} ngày`;
+    const aria = over ? `Tháng này đã chi quá kế hoạch ${moneyShort(g.monthOver)}` : overToday ? `Hôm nay đã quá mức ${moneyShort(amt)}` : `Hôm nay còn tiêu được ${money(amt)}`;
     return `<section class="card card--hero home-hero ${level}" data-hero role="button" tabindex="0" aria-label="${escapeHTML(aria)}. Chạm để xem cách tính">
       <div class="home-hero__top"><p class="home-hero__label">${label}</p>${more}</div>
       <p class="home-hero__amt money" data-hero-amt data-v="${Math.round(amt)}">${money(Math.round(amt))}</p>
       ${badge ? `<p class="home-hero__badge">${badge}</p>` : ''}
-      <div class="home-hero__bar" role="progressbar" aria-label="Hôm nay đã tiêu so với mức hôm nay" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><span style="width:${pct}%"></span></div>
-      <p class="home-hero__meta">Đã tiêu <b>${moneyShort(g.spentToday)}</b> / mức hôm nay ${moneyShort(g.cap)}</p>
+      <div class="home-hero__bar" role="progressbar" aria-label="Hôm nay đã tiêu so với mức trong ngày" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><span style="width:${pct}%"></span></div>
+      <p class="home-hero__meta">Hôm nay đã tiêu <b>${moneyShort(g.spentToday)}</b>, mức trong ngày là ${moneyShort(g.cap)}</p>
       <p class="home-hero__meta2">${line2}</p>
     </section>`;
   }
@@ -552,10 +557,10 @@ export function render(root, ctx) {
   /** Chưa có giao dịch, chưa có thu nhập: không hiện số "nên tiêu" nào (YCPT §3.5). */
   function blankHTML() {
     return `<section class="card home-start" aria-label="Bắt đầu">
-      <p class="home-start__t">Nhập thu nhập nền để Kipi tính mỗi ngày tiêu được bao nhiêu</p>
-      <p class="home-start__s">Mất khoảng 30 giây. Thưởng và thu thêm không tính vào tiền tiêu hằng tháng.</p>
+      <p class="home-start__t">Nhập thu nhập hằng tháng để Kipi tính mỗi ngày tiêu được bao nhiêu</p>
+      <p class="home-start__s">Mất khoảng 30 giây. Chỉ cần nhập lương và các khoản thu đều đặn, còn thưởng hay thu nhập thêm Kipi sẽ tính riêng.</p>
       <div class="home-start__acts">
-        <a class="btn btn--soft btn--sm" href="#/profile?section=incomes">Nhập thu nhập nền</a>
+        <a class="btn btn--soft btn--sm" href="#/profile?section=incomes">Nhập thu nhập</a>
         <button type="button" class="btn btn--ghost btn--sm" data-manual>Nhập ngân sách tháng</button>
       </div>
     </section>`;
@@ -579,18 +584,17 @@ export function render(root, ctx) {
     const nw = !noInc && h.nextWeek && h.nextWeek.budget > 0 ? h.nextWeek : null;
     const wk = nw
       ? tile({ href: '#/reports?period=week', label: 'Tuần tới', val: moneyShort(nw.budget), of: `từ T2 ${dm(nw.from)}`, pct: null,
-        note: 'để chuẩn bị', aria: `Tuần tới, từ thứ Hai ${dm(nw.from)}, được tiêu linh hoạt ${moneyShort(nw.budget)}` })
+        note: 'để chuẩn bị', aria: `Tuần tới, từ thứ Hai ${dm(nw.from)}, có ${moneyShort(nw.budget)} tiền tiêu` })
       : tile({ href: '#/reports?period=week', label: 'Tuần này', val: moneyShort(week.spent), of: noInc ? 'đã tiêu' : `/ ${moneyShort(week.budget)}`,
         pct: noInc ? null : week.budget > 0 ? (week.spent / week.budget) * 100 : 0, cls: noInc ? '' : lvl(week.spent, week.budget),
         note: !noInc && week.daysLeft > 1 ? `còn ${week.daysLeft} ngày` : '',
         aria: noInc ? `Tuần này đã tiêu ${moneyShort(week.spent)}` : `Tuần này đã tiêu ${moneyShort(week.spent)} trên ${moneyShort(week.budget)}` });
     // Tháng/Kỳ: "5 ngày còn lại tháng 12" thay cho "từ 27/12"
     const dl = Number(month.daysLeft ?? h.today?.daysLeft ?? 0);
-    const mName = payday ? 'kỳ này' : `tháng ${Number(String(plan.ym).slice(5))}`;
-    const leftNote = dl > 0 ? `${dl} ngày còn lại ${mName}` : '';
+    const leftNote = dl > 0 ? `còn ${dl} ngày` : '';  // ô hẹp 390px: viết gọn như ô Tuần
     const boostNote = month.boost > 0 ? `gồm ${moneyShort(month.boost)} từ thưởng` : leftNote;
-    // PAYCYCLE_YCPT §3.1: kỳ theo ngày lương hiện rõ khoảng ngày (VD "Kỳ 5/12–4/1")
-    const mLabel = payday ? (plan.from && plan.to ? `Kỳ ${dm(plan.from)}–${dm(plan.to)}` : 'Kỳ lương này') : 'Tháng này';
+    // PAYCYCLE_YCPT §3.1: tháng chi tiêu theo ngày lương hiện rõ khoảng ngày (VD "Tháng 5/12–4/1")
+    const mLabel = payday ? (plan.from && plan.to ? `Tháng ${dm(plan.from)}–${dm(plan.to)}` : 'Tháng này') : 'Tháng này';
     const mo = tile({ href: '#/reports', label: mLabel, val: moneyShort(month.spent), of: noInc ? 'đã tiêu' : `/ ${moneyShort(month.budget)}`,
       pct: noInc ? null : month.budget > 0 ? (month.spent / month.budget) * 100 : 0, cls: noInc ? '' : lvl(month.spent, month.budget), note: noInc ? '' : boostNote,
       aria: noInc ? `${mLabel} đã tiêu ${moneyShort(month.spent)}` : `${mLabel} đã tiêu ${moneyShort(month.spent)} trên ${moneyShort(month.budget)}${boostNote ? `, ${boostNote}` : ''}` });
@@ -599,16 +603,16 @@ export function render(root, ctx) {
     let sv;
     if (saving.fromStart && planned > 0 && done <= 0 && saving.nextFrom) {
       sv = tile({ href: '#/goals', label: 'Để dành', val: moneyShort(planned), of: `từ ${dm(saving.nextFrom)}`, pct: null, cls: 'home-tile--save home-tile--later',
-        note: 'bắt đầu kỳ sau', aria: `Để dành bắt đầu từ kỳ sau, ${moneyShort(planned)} mỗi kỳ từ ${dm(saving.nextFrom)}` });
+        note: 'bắt đầu tháng sau', aria: `Để dành bắt đầu từ tháng sau, ${moneyShort(planned)} mỗi tháng từ ${dm(saving.nextFrom)}` });
     } else {
       const goal = saving.fromStart && saving.plannedPeriod ? saving.plannedPeriod : planned;
       const ok = goal > 0 && done >= goal;
-      sv = tile({ href: '#/goals', label: 'Để dành', val: `${moneyShort(done)}${ok ? ' ✓' : ''}`, of: goal ? `/ ${moneyShort(goal)}` : payday ? 'kỳ này' : 'tháng này',
+      sv = tile({ href: '#/goals', label: 'Để dành', val: `${moneyShort(done)}${ok ? ' ✓' : ''}`, of: goal ? `/ ${moneyShort(goal)}` : 'tháng này',
         pct: goal ? (done / goal) * 100 : null, cls: 'home-tile--save', note: saving.fromStart && goal ? 'theo số ngày đã dùng' : '',
         aria: goal ? `Để dành ${moneyShort(done)} trên kế hoạch ${moneyShort(goal)}` : `Để dành ${moneyShort(done)}` });
     }
     const fx = (week.fixedDue || []).filter((f) => f.due >= today)[0] || (week.fixedDue || [])[0];
-    const fxNote = !noInc && !nw && fx ? `<p class="home-tiles__note">Tuần này có ${escapeHTML(fx.name)} ${moneyShort(fx.amount)} ngày ${dm(fx.due)} (đã để riêng)</p>` : '';
+    const fxNote = !noInc && !nw && fx ? `<p class="home-tiles__note">Ngày ${dm(fx.due)} đến hạn trả ${escapeHTML(fx.name)} ${moneyShort(fx.amount)}. Tiền đã được để riêng.</p>` : '';
     return `<section class="home-tiles-wrap" aria-label="Tuần, tháng, để dành"><div class="home-tiles">${wk}${mo}${sv}</div>${fxNote}</section>`;
   }
 
@@ -642,17 +646,17 @@ export function render(root, ctx) {
     const p = h.plan;
     const parts = [];
     if (rows.some((r) => r.source && r.source !== 'user')) {
-      let pn = 'Cân bằng';
-      try { const id = h.envelopes?.preset; pn = id === 'habit' ? 'thói quen của bạn' : (store.flexPresets?.() || []).find((x) => x.id === id)?.short || pn; } catch { /* bỏ qua */ }
-      parts.push(`Số gợi ý theo mẫu ${pn}`);
+      let pn = 'Lúc cơm nhà, lúc ăn ngoài', habit = false;
+      try { const id = h.envelopes?.preset; habit = id === 'habit'; pn = (store.flexPresets?.() || []).find((x) => x.id === id)?.name || pn; } catch { /* bỏ qua */ }
+      parts.push(habit ? 'Hạn mức đang theo thói quen chi tiêu của nhà mình.' : `Hạn mức đang theo mẫu "${pn}".`);
     }
-    if (fromStart) parts.push(`${p.payday ? 'kỳ này' : `tháng ${Number(p.ym.slice(5))}`} tính ${n} ngày từ ${dm(p.start)}`);
-    return parts.length ? `<p class="home-cats__note">${escapeHTML(parts.join(' · '))}</p>` : '';
+    if (fromStart) parts.push(`Bạn bắt đầu dùng Kipi từ ${dm(p.start)} nên tháng này chỉ tính ${dayDiff(p.start, p.to || `${p.ym}-${pad(p.days)}`) + 1} ngày.`);
+    return parts.length ? `<p class="home-cats__note">${escapeHTML(parts.join(' '))}</p>` : '';
   }
   /** Một khoản theo nhịp: Ngày "còn 180k · Hôm nay … · tuần này còn 950k" · Tuần "còn 600k · Tuần này …" · Tháng "còn 1,2tr · Tháng này …". */
   function catRowHTML(c, n, p) {
     const cad = c.cadence || 'month';
-    const unitM = p?.payday ? 'kỳ này' : 'tháng này';
+    const unitM = 'tháng này';
     let spent = c.spent, budget = c.periodBudget ?? c.budget, left = budget - spent, unit, extra = '';
     const lft = (v) => (v < 0 ? `vượt ${moneyShort(r1k(-v) || 1000)}` : v < 1000 ? 'vừa hết' : `còn ${moneyShort(r1k(v))}`);
     if (cad === 'day' && c.today) {
@@ -691,7 +695,7 @@ export function render(root, ctx) {
       <span class="home-tip__ic" aria-hidden="true">${escapeHTML(t?.icon || '🔥')}</span>
       <div class="home-tip__main">
         ${t ? `<p class="home-tip__text">${escapeHTML(t.text || t.title || '')}</p>` : ''}
-        ${streak ? `<p class="home-tip__streak">🔥 ${streak} ngày liền trong định mức</p>` : ''}
+        ${streak ? `<p class="home-tip__streak">🔥 ${streak} ngày liền chi trong mức mỗi ngày</p>` : ''}
         ${btn}
       </div>
       ${t ? `<button class="home-tip__x" data-tip-close="${escapeHTML(t.key)}" aria-label="Ẩn gợi ý 7 ngày">${ui.icon('close', 16)}</button>` : ''}
@@ -710,7 +714,7 @@ export function render(root, ctx) {
       const amount = Math.round(Number(a.amount) / 1000) * 1000;
       if (!(amount > 0)) return;
       try {
-        const tx = store.addTransaction({ type: 'de-danh', amount, goalId: g?.id || null, note: 'Để dành phần dư ngân sách', date: ymd(new Date()), time: null, input: 'text', raw: '' }, { learn: false });
+        const tx = store.addTransaction({ type: 'de-danh', amount, goalId: g?.id || null, note: 'Để dành phần còn dư của tháng', date: ymd(new Date()), time: null, input: 'text', raw: '' }, { learn: false });
         ui.vibrate(15);
         ui.toast(`Đã để dành ${moneyShort(amount)}${g ? ` vào ${g.title}` : ''}`, { type: 'ok', action: 'Hoàn tác', duration: 5000, onAction: () => store.deleteTransaction(tx.id) });
       } catch (e) { console.warn(e); ui.toast('Chưa ghi được', { type: 'err' }); }
@@ -749,8 +753,8 @@ export function render(root, ctx) {
     const pFrom = p.from || `${p.ym}-01`;
     const pTo = p.to || `${p.ym}-${pad(p.days)}`;
     const fromStart = p.start > pFrom;
-    const kName = p.payday ? 'kỳ' : 'tháng';
-    const kFull = p.payday ? `kỳ ${dm(pFrom)}–${dm(pTo)}` : `tháng ${Number(p.ym.slice(5))}`;
+    const kName = 'tháng';
+    const kFull = p.payday ? `tháng ${dm(pFrom)}–${dm(pTo)}` : `tháng ${Number(p.ym.slice(5))}`;
     const pDays = fromStart ? dayDiff(p.start, pTo) + 1 : p.days;
     const flex0 = (p.flexMonth || 0) - (p.boost || 0);
     const step = (sign, label, val, { why = '', cls = '', href = '', extra = '' } = {}) => `<li class="home-calc__row ${cls}">
@@ -763,7 +767,7 @@ export function render(root, ctx) {
     const fxNames = fxItems.slice(0, 3).map((x) => x.name).join(', ') + (fxItems.length > 3 ? '…' : '');
     const svName = p.saving.source === 'goals' ? (p.saving.items.map((x) => x.name).join(', ') || 'mục tiêu') : p.saving.source === 'formula' ? 'phần để dành của công thức chia hũ' : p.saving.total > 0 ? 'số tiền để dành mỗi tháng bạn đặt' : 'chưa đặt mục tiêu để dành';
     const fixedList = fxItems.length ? `<details class="home-plan__fx"><summary>Xem ${fxItems.length} khoản cố định</summary><ul>
-      ${fxItems.map((x) => `<li><span>${escapeHTML(x.name)}${x.due ? ` · ${dm(x.due)}` : x.monthly ? '' : ' · trích quỹ'}</span><span class="money">${moneyShort(x.amount)}</span><span class="home-plan__st ${x.paid ? 'is-paid' : ''}">${x.paid ? 'đã trả' : 'chưa trả'}</span></li>`).join('')}</ul></details>` : '';
+      ${fxItems.map((x) => `<li><span>${escapeHTML(x.name)}${x.due ? ` · ${dm(x.due)}` : x.monthly ? '' : ' · góp dần'}</span><span class="money">${moneyShort(x.amount)}</span><span class="home-plan__st ${x.paid ? 'is-paid' : ''}">${x.paid ? 'đã trả' : 'chưa trả'}</span></li>`).join('')}</ul></details>` : '';
     const noInc = h.status === 'no-income';
     // bảng phân bổ cho từng khoản
     let E = h.envelopes;
@@ -771,14 +775,14 @@ export function render(root, ctx) {
     const CR = { day: 0, week: 1, month: 2 };
     const rows = (E?.rows || h.allCategories || h.categoriesAll || []).filter((r) => r.budget > 0 || r.spent > 0)
       .sort((a, b) => (a.categoryId === 'khac') - (b.categoryId === 'khac') || (CR[a.cadence] ?? 2) - (CR[b.cadence] ?? 2) || b.budget - a.budget);
-    const presetName = (() => { try { const id = E?.preset; return id === 'habit' ? 'theo thói quen' : `mẫu ${(store.flexPresets?.() || []).find((x) => x.id === id)?.short || 'Cân bằng'}`; } catch { return 'mẫu gợi ý'; } })();
-    const tbl = rows.length ? `<section class="home-calc__alloc" aria-label="Chia phần linh hoạt cho từng khoản">
+    const presetName = (() => { try { const id = E?.preset; return id === 'habit' ? 'theo thói quen' : `mẫu “${(store.flexPresets?.() || []).find((x) => x.id === id)?.name || 'Lúc cơm nhà, lúc ăn ngoài'}”`; } catch { return 'mẫu gợi ý'; } })();
+    const tbl = rows.length ? `<section class="home-calc__alloc" aria-label="Chia tiền tiêu trong tháng cho từng khoản">
       <h3 class="home-calc__h">Chia ${moneyShort(flex0)} cho từng khoản <small>${escapeHTML(presetName)}</small></h3>
-      <table class="home-calc__tbl"><thead><tr><th scope="col">Khoản</th><th scope="col">Nhịp</th><th scope="col">%</th><th scope="col">${fromStart ? 'Kỳ này' : `Cả ${kName}`}</th></tr></thead>
+      <table class="home-calc__tbl"><thead><tr><th scope="col">Khoản</th><th scope="col">Nhịp</th><th scope="col">%</th><th scope="col">${fromStart ? 'Tháng này' : `Cả ${kName}`}</th></tr></thead>
       <tbody>${rows.map((r) => `<tr><td><span aria-hidden="true">${escapeHTML(r.icon || '•')}</span> ${escapeHTML(r.name)}${r.source === 'user' ? ' <small>tự đặt</small>' : ''}</td>
         <td>${CAD_NAME[r.cadence] || 'Tháng'}</td><td class="num">${flex0 > 0 ? Math.round(((r.baseBudget ?? r.budget) / flex0) * 100) : 0}</td>
         <td class="num money">${moneyShort(fromStart ? (r.periodBudget ?? r.budget) : r.budget)}</td></tr>`).join('')}</tbody></table>
-      <p class="home-calc__note">Khoản <b>Ngày</b> (ăn uống, cafe): hôm nay tiêu ít thì phần dư dồn sang các ngày sau trong tuần. Khoản <b>Tuần</b> tính từ thứ Hai. Khoản <b>Tháng</b> tiêu lúc nào cũng được, miễn trong ${kName}.</p>
+      <p class="home-calc__note">Khoản tính theo <b>ngày</b> (ăn uống, cafe): hôm nào tiêu ít, phần còn lại được cộng cho những ngày sau trong tuần. Khoản tính theo <b>tuần</b> bắt đầu lại mỗi thứ Hai. Khoản tính theo <b>tháng</b> tiêu lúc nào cũng được, miễn không vượt hạn mức của tháng.</p>
       <a class="btn btn--outline btn--block" href="#/budgets" data-close>Chia lại theo ý mình</a>
     </section>` : '';
     // PAYCYCLE_YCPT §3.1, §5: kỳ tự theo ngày nhận lương (không mời bật nữa); giai đoạn học thói quen, đủ dữ liệu → đề xuất theo thói quen
@@ -788,38 +792,38 @@ export function render(root, ctx) {
     const box = document.createElement('div');
     box.className = 'home-plan home-calc';
     box.innerHTML = `
-      ${noInc ? `<p class="home-plan__empty">Chưa có thu nhập nền ${kName} này. Nhập thu nhập để Kipi tính phần chi linh hoạt mỗi ngày.</p>
-        <a class="btn btn--soft btn--block" href="#/profile?section=incomes" data-close>Nhập thu nhập nền</a>` : `
-      <p class="home-calc__lead">Kipi để riêng tiền <b>cố định</b> và tiền <b>để dành</b> trước. Phần còn lại là tiền tiêu linh hoạt, chia đều cho mỗi ngày.</p>
+      ${noInc ? `<p class="home-plan__empty">Tháng này chưa có thu nhập hằng tháng. Nhập thu nhập để Kipi tính mỗi ngày tiêu được bao nhiêu.</p>
+        <a class="btn btn--soft btn--block" href="#/profile?section=incomes" data-close>Nhập thu nhập</a>` : `
+      <p class="home-calc__lead">Mỗi tháng, Kipi tách riêng tiền cho các khoản <b>cố định</b> (tiền nhà, điện nước, học phí…) và phần <b>để dành</b>. Số còn lại là tiền tiêu trong tháng, chia đều cho từng ngày.</p>
       <ol class="home-calc__list">
-        ${h.status === 'manual' ? step('', 'Ngân sách tháng bạn tự đặt', flex0, { href: '#/budgets', why: 'Chưa có thu nhập nền nên dùng số bạn nhập' }) : `
-        ${step('', `Thu nhập nền ${kFull}`, p.incomeBase, { href: '#/profile?section=incomes', why: 'Lương và thu nhập đều đặn (thưởng, thu thêm không tính)' })}
-        ${step('−', `Cố định đến hạn trong ${kName} (${fxItems.length} khoản)`, p.fixed.total, { href: '#/recurring', why: fxItems.length ? `${escapeHTML(fxNames)}: đã để riêng, không tính vào tiền tiêu${p.fixed.fund ? ` · gồm trích quỹ ${moneyShort(p.fixed.fund)}` : ''}` : 'Chưa khai khoản cố định nào', extra: fixedList })}
+        ${h.status === 'manual' ? step('', 'Ngân sách tháng bạn tự đặt', flex0, { href: '#/budgets', why: 'Chưa có thu nhập hằng tháng nên Kipi dùng số bạn nhập' }) : `
+        ${step('', 'Thu nhập hằng tháng', p.incomeBase, { href: '#/profile?section=incomes', why: 'Lương và các khoản thu đều đặn; thưởng, thu nhập thêm tính riêng' })}
+        ${step('−', `Khoản cố định trong ${kName} (${fxItems.length} khoản)`, p.fixed.total, { href: '#/recurring', why: fxItems.length ? `Đã để riêng tiền cho ${escapeHTML(fxNames)}, không lấy vào tiền tiêu${p.fixed.fund ? ` · Gồm ${moneyShort(p.fixed.fund)} góp dần cho các khoản đóng theo năm` : ''}` : 'Chưa khai khoản cố định nào', extra: fixedList })}
         ${step('−', 'Để dành kế hoạch', p.saving.total, { href: '#/goals', why: escapeHTML(svName) })}`}
-        ${step('=', `Phần linh hoạt cả ${kName}`, flex0, { cls: 'is-total', why: 'Tiền cho ăn uống, đi lại, mua sắm…' })}
-        ${fromStart ? step('×', `${pDays}/${p.days} ngày`, Math.round(flex0 * pDays / p.days), { cls: 'is-sub', why: `Bắt đầu dùng Kipi ${dm(p.start)} nên chỉ tính ${pDays} ngày còn lại của ${kName}` }) : ''}
+        ${step('=', 'Tiền tiêu trong tháng', flex0, { cls: 'is-total', why: 'Tiền cho ăn uống, đi lại, mua sắm…' })}
+        ${fromStart ? step('×', `${pDays}/${p.days} ngày`, Math.round(flex0 * pDays / p.days), { cls: 'is-sub', why: `Bạn bắt đầu dùng Kipi từ ${dm(p.start)}, nên tháng này chỉ tính ${pDays} ngày còn lại` }) : ''}
         ${p.boost ? step('+', 'Thưởng đã chia "Để tiêu"', p.boost, { cls: 'is-sub' }) : ''}
-        ${step('÷', `${p.days} ngày = mỗi ngày`, r1k(p.dailyNorm), { cls: 'is-sub', why: 'Định mức đều, không đổi trong ' + kName })}
-        ${step('', `Hôm nay tối đa ${String(mult).replace('.', ',')}×`, r1k(p.dailyNorm * mult), { cls: 'is-sub', why: 'Ngày tiêu ít thì dư dồn sang ngày sau, nhưng một ngày không quá mức này' })}
+        ${step('÷', `${p.days} ngày = mức mỗi ngày`, r1k(p.dailyNorm), { cls: 'is-sub', why: 'Mức mỗi ngày giữ nguyên trong cả tháng' })}
+        ${step('', `Một ngày chi tối đa gấp ${String(mult).replace('.', ',')} lần mức thường`, r1k(p.dailyNorm * mult), { cls: 'is-sub', why: 'Hôm nào tiêu ít, phần còn lại được cộng cho ngày sau, nhưng không ngày nào vượt mức này' })}
       </ol>
-      ${h.status === 'short' ? `<p class="home-plan__warn">Thu nền chưa đủ cho cố định + để dành (thiếu ${moneyShort(p.shortBy)}). Xem lại khoản cố định hoặc mức để dành.</p>` : ''}
+      ${h.status === 'short' ? `<p class="home-plan__warn">Thu nhập hằng tháng chưa đủ cho các khoản cố định và phần để dành, còn thiếu ${moneyText(p.shortBy)}. Bạn thử xem lại các khoản cố định hoặc giảm mức để dành.</p>` : ''}
       <div class="home-plan__cap">
         <span class="home-plan__capk">Một ngày tối đa</span>
-        <div class="segmented home-plan__seg" role="group" aria-label="Mức hôm nay tối đa so với định mức">
+        <div class="segmented home-plan__seg" role="group" aria-label="Một ngày chi tối đa so với mức mỗi ngày">
           <button type="button" aria-pressed="${mult === 1.5}" data-mult="1.5">1,5×</button>
           <button type="button" aria-pressed="${mult === 2}" data-mult="2">2×</button>
         </div>
       </div>
       ${tbl}`}
-      ${hs?.learning ? `<p class="home-plan__learn">🌱 Kipi đang học thói quen chi tiêu của bạn · ngày ${hs.day}/${hs.total}</p>` : ''}
-      ${habitReadyAsk ? `<a class="home-plan__learn is-ready" href="#/budgets?habit=1" data-close>✨ Đã đủ 2 tháng dữ liệu — xem đề xuất hạn mức theo thói quen của bạn ${ui.icon('chevron', 14)}</a>` : ''}
+      ${hs?.learning ? `<p class="home-plan__learn">🌱 Kipi đang tìm hiểu thói quen chi tiêu của nhà mình (ngày ${hs.day}/${hs.total}). Sau 2 tháng, hạn mức sẽ sát với thực tế hơn.</p>` : ''}
+      ${habitReadyAsk ? `<a class="home-plan__learn is-ready" href="#/budgets?habit=1" data-close>✨ Đã đủ 2 tháng dữ liệu. Xem đề xuất hạn mức theo thói quen của nhà mình ${ui.icon('chevron', 14)}</a>` : ''}
       <div class="home-plan__extra">${monthCardHTML(p.ym, now)}${jarsHTML()}</div>`;
-    const sh = ui.sheet({ title: `Cách tính tiền tiêu ${p.payday ? String(p.label || '').toLowerCase() : monthLabel(p.ym).toLowerCase()}`, content: box });
+    const sh = ui.sheet({ title: `Cách tính tiền tiêu ${p.payday ? `tháng ${dm(pFrom)}–${dm(pTo)}` : monthLabel(p.ym).toLowerCase()}`, content: box });
     box.querySelectorAll('a[href]').forEach((a) => a.addEventListener('click', () => sh.close()));
     box.querySelectorAll('[data-mult]').forEach((b) => b.addEventListener('click', () => {
       store.saveSettings({ dailyCapMult: Number(b.dataset.mult) });
       box.querySelectorAll('[data-mult]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-      ui.toast(`Một ngày tối đa ${b.textContent} định mức`, { type: 'ok' });
+      ui.toast(`Một ngày chi tối đa gấp ${b.textContent.replace('×', '')} lần mức thường`, { type: 'ok' });
     }));
   }
 
@@ -833,7 +837,7 @@ export function render(root, ctx) {
     const inc = it.kind === 'in';
     const when = it.late ? '<span class="home-tl__flag is-late">quá hạn</span>' : it.daysLeft === 0 ? '<span class="home-tl__flag">hôm nay</span>' : it.remind ? '<span class="home-tl__flag">sắp tới</span>' : '';
     const bal = it.balance == null ? '' : `${it.short ? 'thiếu' : 'còn'} ~${moneyShort(Math.abs(r1k(it.balance)))}`;
-    const note = inc ? (it.unsure ? 'chưa chắc, chưa cộng' : !it.counted ? (it.main ? 'mở kỳ mới' : 'đã tính trong tiền của kỳ') : '') : '';
+    const note = inc ? (it.unsure ? 'chưa chắc, chưa cộng' : !it.counted ? (it.main ? 'bắt đầu tháng mới' : 'đã tính trong tiền của tháng') : '') : '';
     const sub = [when, escapeHTML(bal), note].filter(Boolean).join(' · ');
     const d = toDate(it.date);
     return `<li class="home-tl__row${inc ? ' is-in' : ''}${it.short ? ' is-short' : ''}${it.late ? ' is-late' : ''}">
@@ -844,24 +848,24 @@ export function render(root, ctx) {
     </li>`;
   }
   function tlAlertHTML(tl) {
-    if (tl.firstShort) return `<p class="home-tl__alert is-warn">⚠️ ${dm(tl.firstShort.date)} có thể thiếu ~${moneyShort(r1k(-tl.firstShort.balance) || 1000)} khi trả ${escapeHTML(tl.firstShort.name)}. Để riêng từ bây giờ hoặc dời khoản chưa gấp.</p>`;
+    if (tl.firstShort) return `<p class="home-tl__alert is-warn">⚠️ Ngày ${dm(tl.firstShort.date)} có thể thiếu khoảng ${moneyText(r1k(-tl.firstShort.balance) || 1000)} để trả ${escapeHTML(tl.firstShort.name)}. Nên để riêng từ bây giờ, hoặc dời những khoản chưa gấp sang sau.</p>`;
     const rv = tl.reserve;
     if (rv && rv.amount > 0) {
       const isToday = rv.date === ymd(new Date());
-      return `<p class="home-tl__alert">💡 ${isToday ? 'Hôm nay nhận lương' : `Nhận lương ${dm(rv.date)}`}: nên để riêng <b class="money">${moneyShort(rv.amount)}</b> cho ${rv.count} khoản cố định trong kỳ${rv.fund > 0 ? ` (+ trích quỹ ${moneyShort(rv.fund)})` : ''}.</p>`;
+      return `<p class="home-tl__alert">💡 ${isToday ? 'Hôm nay nhận lương' : `Ngày ${dm(rv.date)} nhận lương`}, nhà mình nên để riêng ngay <b class="money">${moneyText(rv.amount)}</b> cho ${rv.count} khoản cố định của tháng${rv.fund > 0 ? `, thêm ${moneyText(rv.fund)} góp dần cho các khoản đóng theo năm` : ''}.</p>`;
     }
     return '';
   }
   function timelineHTML(tl) {
     const n = tl.items.length;
     const top = tl.items.slice(0, 3);
-    const sub = tl.nextPay ? `lương về ${dm(tl.nextPay.date)}` : `hết kỳ ${dm(tl.to)}`;
-    return `<section class="home-sec-wrap home-tl-wrap" aria-label="Từ nay tới kỳ lương sau">
-      <div class="home-sec"><h2 class="section-title">Từ nay tới kỳ lương sau <small class="home-sec__sub">${sub}</small></h2>
+    const sub = tl.nextPay ? `ngày ${dm(tl.nextPay.date)}` : `hết tháng ${dm(tl.to)}`;  // tiêu đề đã nói "ngày nhận lương", 390px không đủ chỗ cho "Lương về ngày …"
+    return `<section class="home-sec-wrap home-tl-wrap" aria-label="Từ nay đến ngày nhận lương">
+      <div class="home-sec"><h2 class="section-title">Từ nay đến ngày nhận lương <small class="home-sec__sub">${sub}</small></h2>
         ${n > 3 || tl.reserve ? `<a class="home-link" href="#" data-tl-all>Xem hết${n > 3 ? ` (${n})` : ''} ${ui.icon('chevron', 14)}</a>` : ''}</div>
       <div class="card home-tl">
         ${tlAlertHTML(tl)}
-        ${top.length ? `<ol class="home-tl__list">${top.map(tlRowHTML).join('')}</ol>` : '<p class="home-tl__empty">Không có khoản chi định kỳ nào trước kỳ lương sau.</p>'}
+        ${top.length ? `<ol class="home-tl__list">${top.map(tlRowHTML).join('')}</ol>` : '<p class="home-tl__empty">Từ nay đến ngày nhận lương không có khoản chi định kỳ nào.</p>'}
       </div>
     </section>`;
   }
@@ -870,17 +874,17 @@ export function render(root, ctx) {
     let tl = TL;
     try { tl = store.payTimeline({ now }); } catch (e) { console.warn(e); }
     if (!tl) return;
-    const basis = tl.basis === 'wallets' ? `Số dư dự kiến tính từ số dư các ví tiêu được (${moneyShort(tl.startBalance)}), trừ chi tiêu hằng ngày ~${moneyShort(r1k(tl.dailySpend))}/ngày.`
-      : tl.basis === 'period' ? `Chưa nhập số dư ví nên Kipi tính theo tiền của kỳ: phần linh hoạt còn lại + các khoản sắp trả (${moneyShort(tl.startBalance)}), trừ chi tiêu hằng ngày ~${moneyShort(r1k(tl.dailySpend))}/ngày.`
-      : 'Nhập thu nhập nền hoặc số dư ví để Kipi tính số dư dự kiến sau mỗi mốc.';
+    const basis = tl.basis === 'wallets' ? `Kipi lấy tổng số dư các ví đang dùng (${moneyShort(tl.startBalance)}), trừ dần khoảng ${moneyShort(r1k(tl.dailySpend))} chi tiêu mỗi ngày, để ước số tiền còn lại ở mỗi mốc phải trả.`
+      : tl.basis === 'period' ? `Bạn chưa nhập số dư ví nên Kipi tính theo tiền của tháng: tiền tiêu còn lại cộng các khoản sắp trả (${moneyShort(tl.startBalance)}), trừ dần khoảng ${moneyShort(r1k(tl.dailySpend))} chi tiêu mỗi ngày.`
+      : 'Nhập thu nhập hằng tháng hoặc số dư ví để Kipi ước số tiền còn lại sau mỗi mốc.';
     const rv = tl.reserve;
     const outIds = [...new Set(tl.items.filter((i) => i.kind === 'out').map((i) => i.id))];
     const box = document.createElement('div');
     box.className = 'home-tl-sheet';
     box.innerHTML = `
       ${tlAlertHTML(tl)}
-      ${tl.items.length ? `<ol class="home-tl__list">${tl.items.map(tlRowHTML).join('')}</ol>` : '<p class="home-tl__empty">Không có khoản chi định kỳ nào trước kỳ lương sau.</p>'}
-      ${rv && rv.items.length ? `<details class="home-plan__fx home-tl__rv"><summary>Kỳ ${dm(rv.date)}–${dm(rv.periodTo)}: ${rv.count} khoản cố định · ${moneyShort(rv.amount)}</summary><ul>
+      ${tl.items.length ? `<ol class="home-tl__list">${tl.items.map(tlRowHTML).join('')}</ol>` : '<p class="home-tl__empty">Từ nay đến ngày nhận lương không có khoản chi định kỳ nào.</p>'}
+      ${rv && rv.items.length ? `<details class="home-plan__fx home-tl__rv"><summary>Tháng ${dm(rv.date)}–${dm(rv.periodTo)}: ${rv.count} khoản cố định · ${moneyShort(rv.amount)}</summary><ul>
         ${rv.items.map((x) => `<li><span>${escapeHTML(x.name)} · ${dm(x.date)}</span><span class="money">${moneyShort(x.amount)}</span><span></span></li>`).join('')}</ul></details>` : ''}
       <p class="home-tl__basis">${escapeHTML(basis)}</p>
       <div class="home-tl__acts">
@@ -905,7 +909,7 @@ export function render(root, ctx) {
     const box = document.createElement('form');
     box.className = 'home-manual';
     box.noValidate = true;
-    box.innerHTML = `<p class="home-manual__s">Số tiền nhà mình định tiêu linh hoạt mỗi tháng (ăn uống, đi lại, mua sắm…), chưa gồm tiền nhà, học phí và khoản để dành.</p>
+    box.innerHTML = `<p class="home-manual__s">Số tiền nhà mình định tiêu trong tháng (ăn uống, đi lại, mua sắm…), chưa gồm tiền nhà, học phí và khoản để dành.</p>
       <div class="field"><label for="hm-amt">Mỗi tháng</label><span class="money-box"><input class="input" id="hm-amt" inputmode="numeric" placeholder="VD: 20.000.000"></span></div>
       <button type="submit" class="btn btn--primary btn--block">Lưu</button>`;
     const sh = ui.sheet({ title: 'Ngân sách tháng', content: box });
@@ -993,13 +997,13 @@ export function render(root, ctx) {
   function incomeMenu(id, due) {
     const inc = incomeById(id); if (!inc) return;
     const s = ui.sheet({ title: inc.name, content: `<div class="sheet__actions">
-      <button class="btn btn--outline btn--block" data-skip>Kỳ này không nhận (${due.slice(8, 10)}/${due.slice(5, 7)})</button>
+      <button class="btn btn--outline btn--block" data-skip>Lần này không nhận (${due.slice(8, 10)}/${due.slice(5, 7)})</button>
       <a class="btn btn--ghost btn--block" href="#/profile?section=incomes" data-edit>Sửa nguồn thu</a></div>` });
     s.body.querySelector('[data-skip]').addEventListener('click', () => {
       const before = [...(inc.skipped || [])];
       if (has(store, 'skipIncome')) store.skipIncome(id, due); else patchIncome(id, { skipped: [...before, due] });
       s.close();
-      ui.toast('Đã bỏ qua kỳ này', { action: 'Hoàn tác', onAction: () => { if (has(store, 'saveIncome')) store.saveIncome({ id, skipped: before }); else patchIncome(id, { skipped: before }); } });
+      ui.toast('Đã bỏ qua lần này', { action: 'Hoàn tác', onAction: () => { if (has(store, 'saveIncome')) store.saveIncome({ id, skipped: before }); else patchIncome(id, { skipped: before }); } });
     });
     s.body.querySelector('[data-edit]').addEventListener('click', () => s.close());
   }
@@ -1031,7 +1035,7 @@ export function render(root, ctx) {
       mi = { base: sp.base, extra: sp.extra, expected: p.incomeExpected, received: p.incomeReceived };
     }
     const inExp = Number(mi.expected ?? p.incomeExpected) || 0, inGot = Number(mi.received ?? p.incomeReceived) || 0;
-    const inSub = Number(mi.extra) > 0 ? ` <span class="home-mp__split">(nền ${moneyShort(mi.base)} + thêm ${moneyShort(mi.extra)})</span>` : '';
+    const inSub = Number(mi.extra) > 0 ? ` <span class="home-mp__split">(hằng tháng ${moneyShort(mi.base)} + thêm ${moneyShort(mi.extra)})</span>` : '';
     const line = (label, total, done, doneLabel, kind, sub = '') => {
       const pct = total > 0 ? Math.min(100, (done / total) * 100) : done > 0 ? 100 : 0;
       return `<div class="home-mp__row home-mp__row--${kind}">
@@ -1092,7 +1096,7 @@ export function render(root, ctx) {
         <span class="home-due__acts" role="group" aria-label="${escapeHTML(inc.name || '')}">
           <button type="button" class="btn btn--soft btn--sm" data-late="got" data-id="${escapeHTML(inc.id)}" data-due="${u.due}">Đã nhận</button>
           <button type="button" class="btn btn--outline btn--sm" data-late="shift" data-id="${escapeHTML(inc.id)}" data-due="${u.due}">Lùi 1 tháng</button>
-          <button type="button" class="btn btn--ghost btn--sm" data-late="skip" data-id="${escapeHTML(inc.id)}" data-due="${u.due}">Kỳ này không có</button></span></span>
+          <button type="button" class="btn btn--ghost btn--sm" data-late="skip" data-id="${escapeHTML(inc.id)}" data-due="${u.due}">Lần này không có</button></span></span>
     </li>`;
   }
   function maturityHTML(u) {
@@ -1123,7 +1127,7 @@ export function render(root, ctx) {
     if (act === 'skip') {
       const before = [...(inc.skipped || [])];
       if (has(store, 'skipIncome')) store.skipIncome(id, due); else patchIncome(id, { skipped: [...before, due] });
-      ui.toast('Đã ghi: kỳ này không có', { action: 'Hoàn tác', onAction: () => { if (has(store, 'saveIncome')) store.saveIncome({ id, skipped: before }); else patchIncome(id, { skipped: before }); } });
+      ui.toast('Đã ghi: lần này không có', { action: 'Hoàn tác', onAction: () => { if (has(store, 'saveIncome')) store.saveIncome({ id, skipped: before }); else patchIncome(id, { skipped: before }); } });
     }
   }
 
@@ -1219,7 +1223,7 @@ export function render(root, ctx) {
     const w = wfs[0];
     const parts = (w.suggested || []).filter((p) => p.amount > 0);
     return `<section class="card home-wf" aria-label="Thu thêm chưa chia">
-      <p class="home-wf__t"><span class="home-wf__ic" aria-hidden="true">🎁</span><span>${escapeHTML(wfName(w))} về <b class="money">+${moneyShort(w.amount)}</b>. Chia thế nào?</span></p>
+      <p class="home-wf__t"><span class="home-wf__ic" aria-hidden="true">🎁</span><span>Vừa nhận ${escapeHTML(wfName(w))} <b class="money">${moneyShort(w.amount)}</b>. Nhà mình muốn chia khoản này thế nào?</span></p>
       ${parts.length ? `<p class="home-wf__s">${parts.map((p) => `${escapeHTML(partLabel(p))} ${moneyShort(p.amount)}`).join(' · ')}</p>` : ''}
       <div class="home-wf__acts">
         <button type="button" class="btn btn--soft btn--sm" data-wf-ok>Chia như gợi ý</button>
@@ -1336,11 +1340,11 @@ export function render(root, ctx) {
   function dueMenu(id, due) {
     const r = store.recurring(id); if (!r) return;
     const s = ui.sheet({ title: r.name, content: `<div class="sheet__actions">
-      <button class="btn btn--outline btn--block" data-skip>Bỏ qua kỳ này (${due.slice(8, 10)}/${due.slice(5, 7)})</button>
+      <button class="btn btn--outline btn--block" data-skip>Bỏ qua lần này (${due.slice(8, 10)}/${due.slice(5, 7)})</button>
       <a class="btn btn--ghost btn--block" href="#/recurring?id=${encodeURIComponent(id)}" data-edit>Sửa khoản định kỳ</a></div>` });
     s.body.querySelector('[data-skip]').addEventListener('click', () => {
       store.skipRecurring(id, due); s.close();
-      ui.toast('Đã bỏ qua kỳ này', { action: 'Hoàn tác', onAction: () => { const rr = store.recurring(id); if (rr) store.saveRecurring({ id, skipped: (rr.skipped || []).filter((d) => d !== due) }); } });
+      ui.toast('Đã bỏ qua lần này', { action: 'Hoàn tác', onAction: () => { const rr = store.recurring(id); if (rr) store.saveRecurring({ id, skipped: (rr.skipped || []).filter((d) => d !== due) }); } });
     });
     s.body.querySelector('[data-edit]').addEventListener('click', () => s.close());
   }

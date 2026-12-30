@@ -30,7 +30,7 @@ check('doneCopy: phương án C có tên', () => {
   const c = doneCopy({ name: 'Liên', appName: 'Kipi', income: 45e6, fixedMonthly: 11_712_500, goalMonthly: 8e6 });
   assert.equal(c.title, 'Chào mừng Liên đến với Kipi!');
   assert.equal(c.flex, 25_287_500);
-  assert.match(c.sub, /^Tháng này nhà mình có khoảng 25\.287\.500đ để chi tiêu linh hoạt, sau khi đã để riêng tiền cố định\. Cùng giữ nhịp nhé!$/);
+  assert.match(c.sub, /^Tháng này nhà mình có khoảng 25\.287\.500đ để tiêu trong tháng, sau khi đã để riêng tiền cố định\. Cùng giữ nhịp nhé!$/);
 });
 check('doneCopy: không có tên → "bạn"; chưa có thu nhập → câu mời nhập thu nhập', () => {
   const c = doneCopy({ name: '  ', appName: 'Kipi' });

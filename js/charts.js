@@ -64,7 +64,7 @@ export function donut(data, { centerTitle = '', centerValue = '', legendMax = 6,
   if (rest.length) items.push({ label: `${otherLabel} (${rest.length})`, value: rest.reduce((s, d) => s + d.value, 0), color: OTHER_COLOR, icon: '…' });
   const total = items.reduce((s, d) => s + d.value, 0);
   const wrap = h(`<div class="ch ch-donut"></div>`);
-  if (!total) { wrap.append(h(`<p class="ch-none">Chưa có khoản chi nào trong kỳ này.</p>`)); return wrap; }
+  if (!total) { wrap.append(h(`<p class="ch-none">Chưa có khoản chi nào trong khoảng thời gian này.</p>`)); return wrap; }
 
   const R = 80, SW = 26, C = 2 * Math.PI * R;
   const gap = items.length > 1 ? (2 / C) * 100 * 1.4 : 0; // ≈ khe 2px màu nền giữa các miếng

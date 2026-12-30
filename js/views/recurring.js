@@ -228,7 +228,7 @@ export function render(root, ctx) {
       ${all.length ? `<div class="card card--hero pf-hero">
         <p class="pf-hero__label">Mỗi tháng cố định chi khoảng</p>
         <p class="pf-hero__big money">${esc(money(Math.round(outM / 1000) * 1000))}</p>
-        <p class="pf-hero__sub">${active.length} khoản đang theo dõi${pct != null ? ` · ${pct}% thu nhập nền` : ''}</p>
+        <p class="pf-hero__sub">${active.length} khoản đang theo dõi${pct != null ? ` · ${pct}% thu nhập hằng tháng` : ''}</p>
         <div class="pf-hero__actions"><button class="btn btn--outline btn--sm" data-ics-all>📅 Thêm tất cả vào Lịch</button></div>
       </div>
       <div class="segmented pf-tabs pf-tabs--3" role="tablist"><button role="tab" data-tab="next" aria-pressed="${tab === 'next'}">Sắp tới</button><button role="tab" data-tab="all" aria-pressed="${tab === 'all'}">Tất cả</button><button role="tab" data-tab="cal" aria-pressed="${tab === 'cal'}">Lịch năm</button></div>

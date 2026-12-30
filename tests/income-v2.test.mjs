@@ -40,7 +40,7 @@ check('AC-V2: S1 → incomeBase 45tr, settings.monthlyIncome 45tr, monthlyIncome
 check('AC-V1: S1 thẻ tổng "Thu nhập nền ~45tr/tháng · Thưởng & thu khác dự kiến 45tr/năm (T1, T2)"', () => {
   store.importJSON(S1);
   const s = store.incomeSummary({ now: new Date(2026, 11, 26) });
-  assert.equal(s.text, 'Thu nhập nền ~45tr/tháng · Thưởng & thu khác dự kiến 45tr/năm (T1, T2)');
+  assert.equal(s.text, 'Thu nhập hằng tháng ~45tr · Thưởng & thu khác dự kiến 45tr/năm (T1, T2)');
   assert.deepEqual(s.extraMonths, [1, 2]);
   assert.equal(s.extrasYear, 45e6);
 });
@@ -51,7 +51,7 @@ check('AC-V4: V2 → nền 45tr; thưởng & thu khác 158tr/năm, chắc chắn
   assert.equal(s.extrasYear, 158e6); assert.equal(s.extrasCertain, 70e6); assert.equal(s.extrasUnsure, 3e6);
   assert.deepEqual(s.extraMonths, [1, 3, 6, 9, 12]);
   assert.equal(s.variableMonthly[0].avg, 4e6);
-  assert.equal(s.text, 'Thu nhập nền ~45tr/tháng · Thưởng & thu khác dự kiến 158tr/năm (T1, T3, T6, T9, T12; kinh doanh ~4tr/tháng) · chưa tính 3tr chưa chắc');
+  assert.equal(s.text, 'Thu nhập hằng tháng ~45tr · Thưởng & thu khác dự kiến 158tr/năm (T1, T3, T6, T9, T12; kinh doanh ~4tr/tháng) · chưa tính 3tr chưa chắc');
   // cách cũ (bình quân năm) ~58,4tr chỉ còn nội bộ
   assert.equal(Math.round(store.monthlyIncome() / 1e5) / 10, 58.4);
 });

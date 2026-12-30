@@ -878,8 +878,8 @@ export function isBaseLocal(x, today = ymd(new Date())) {
 }
 /** Lý do không bật được "Tính vào thu nhập nền" (null = bật được). */
 export function baseBlockReason(x) {
-  if (!isMonthlySched(x)) return 'Chỉ khoản nhận hằng tháng mới tính vào thu nhập nền.';
-  if (certaintyOf(x) !== 'chac-chan') return 'Chọn "Chắc chắn" thì mới tính vào thu nhập nền.';
+  if (!isMonthlySched(x)) return 'Chỉ khoản nhận hằng tháng mới tính vào thu nhập hằng tháng.';
+  if (certaintyOf(x) !== 'chac-chan') return 'Chọn "Chắc chắn" thì mới tính vào thu nhập hằng tháng.';
   return null;
 }
 const isFloorKind = (x) => incomeKind(x.incomeKind).inBase === 'floor';
@@ -947,7 +947,7 @@ export function incomeSummaryLocal(list = [], { now = new Date(), expected = nul
 }
 /** "Thu nhập nền ~45tr/tháng · Thưởng & thu khác dự kiến 158tr/năm (T1, T3; kinh doanh ~4tr/tháng) · chưa tính 3tr chưa chắc". */
 export function incomeSummaryText(sum = {}) {
-  const out = [`Thu nhập nền ~${moneyShort(sum.base || 0)}/tháng`];
+  const out = [`Thu nhập hằng tháng ~${moneyShort(sum.base || 0)}`];
   const ex = extrasLine(sum);
   if (ex) out.push(ex);
   if (sum.extrasUnsure > 0) out.push(`chưa tính ${moneyShort(sum.extrasUnsure)} chưa chắc`);
@@ -964,7 +964,7 @@ export function extrasLine(sum = {}) {
 export function incomeCardHTML(sum, { cls = '', strip = '' } = {}) {
   const ex = extrasLine(sum);
   return `<div class="card pf-isum ${cls}" aria-live="polite">
-    <p class="pf-isum__label">Thu nhập nền</p>
+    <p class="pf-isum__label">Thu nhập hằng tháng</p>
     <p class="pf-isum__big money">~${esc(moneyShort(sum.base || 0))}<small>/tháng</small></p>
     ${ex ? `<p class="pf-isum__extra">${esc(ex)}${sum.extrasUnsure > 0 ? ` · chưa tính ${esc(moneyShort(sum.extrasUnsure))} chưa chắc` : ''}</p>` : sum.extrasUnsure > 0 ? `<p class="pf-isum__extra">Chưa tính ${esc(moneyShort(sum.extrasUnsure))} chưa chắc</p>` : ''}
     ${strip}

@@ -6,6 +6,7 @@ import { FLEX_ENVELOPES } from '../data/presets.js';
 import { categoryPlanOf, budgetPlanOf } from './home.js';
 import { data, esc, money, moneyShort, icon, pageHead, moneyField, chipGroup, bindChips, moneyIn, budgetName, ymd, NECESSITY, parseMoneyInput, bindMoneyInput } from './pf-kit.js';
 
+const dmB = (x) => (x ? `${Number(String(x).slice(8, 10))}/${Number(String(x).slice(5, 7))}` : '');
 const SCOPES = [{ id: 'category', name: 'Hạng mục' }, { id: 'member', name: 'Thành viên' }, { id: 'tag', name: 'Thẻ / chuyến đi' }, { id: 'necessity', name: 'Mức cần thiết' }, { id: 'total', name: 'Tổng' }];
 
 export function render(root, ctx) {
@@ -56,7 +57,7 @@ export function render(root, ctx) {
     const flexOnly = plan ? (plan.flexMonth || 0) - (plan.boost || 0) : 0;
     const capWarn = totalB && plan && plan.incomeBase > 0 && totalB.budget.kind !== 'flex' && Number(totalB.limit) - plan.fixed.total > plan.incomeBase - plan.fixed.total - plan.saving.total
       ? `Hạn mức này lớn hơn phần còn lại sau để dành ${esc(moneyShort(plan.saving.total))}.` : '';
-    const kName = plan?.payday ? 'kỳ' : 'tháng';
+    const kName = 'tháng';
     const F = plan ? plan.flexMonth : 0;
     // thanh "đã chia X · còn chưa chia Y" (phần chưa chia rơi vào "Khác"); chia vượt → đỏ
     const userSum = E ? E.rows.filter((r) => r.source === 'user').reduce((t, r) => t + r.baseBudget, 0) : 0;
@@ -71,33 +72,34 @@ export function render(root, ctx) {
     const offIds = E?.off || [];
     root.innerHTML = `${pageHead('Chia tiền chi tiêu', { action: `<button class="icon-btn" data-new aria-label="Thêm hạn mức khác">${icon('plus', 20)}</button>` })}
       ${noInc ? `<div class="card card--hero pf-hero">
-        <p class="pf-hero__label">Phần linh hoạt ${kName} này</p>
-        <p class="pf-hero__sub">Chưa có thu nhập nền. Nhập thu nhập để Kipi chia tiền cho từng khoản.</p>
-        <div class="pf-hero__actions"><a class="btn btn--soft btn--sm" href="#/profile?section=incomes">Nhập thu nhập nền</a></div>
+        <p class="pf-hero__label">Tiền tiêu ${kName} này</p>
+        <p class="pf-hero__sub">Chưa có thu nhập hằng tháng. Nhập thu nhập để Kipi chia tiền cho từng khoản.</p>
+        <div class="pf-hero__actions"><a class="btn btn--soft btn--sm" href="#/profile?section=incomes">Nhập thu nhập</a></div>
       </div>` : `<div class="card card--hero pf-hero bd-hero">
-        <p class="pf-hero__label">Phần linh hoạt ${plan.payday ? esc(String(plan.label).toLowerCase()) : `tháng ${Number(ym.slice(5))}`}</p>
+        <p class="pf-hero__label">Tiền tiêu trong tháng ${plan.payday ? esc(`${dmB(plan.from)}–${dmB(plan.to)}`) : `${Number(ym.slice(5))}`}</p>
         <p class="pf-hero__big money">${esc(money(F))}</p>
-        <p class="pf-hero__sub">= thu nhập nền − cố định − để dành · ~${esc(moneyShort(Math.round(plan.dailyNorm / 1000) * 1000))}/ngày${plan.boost ? ` · gồm ${esc(moneyShort(plan.boost))} từ thưởng` : ''}${plan.status === 'short' ? ` · thu nền thiếu ${esc(moneyShort(plan.shortBy))}` : ''}</p>
+        <p class="pf-hero__sub">= thu nhập hằng tháng − cố định − để dành · Mức mỗi ngày ${esc(moneyShort(Math.round(plan.dailyNorm / 1000) * 1000))}${plan.boost ? ` · gồm ${esc(moneyShort(plan.boost))} từ thưởng` : ''}${plan.status === 'short' ? ` · thu nhập còn thiếu ${esc(moneyShort(plan.shortBy))}` : ''}</p>
         ${capWarn ? `<p class="pf-hero__sub bd-warn">${capWarn}</p>` : ''}
-        <div class="bd-alloc ${over ? 'is-over' : ''}" role="img" aria-label="${over ? `Đang chia vượt ${esc(moneyShort(over))}` : `Đã chia ${esc(moneyShort(named))}, còn chưa chia ${esc(moneyShort(Math.max(0, F - named)))}`}">
+        <div class="bd-alloc ${over ? 'is-over' : ''}" role="img" aria-label="${over ? `Tổng đã chia nhiều hơn tiền tiêu của tháng ${esc(moneyShort(over))}` : `Đã chia ${esc(moneyShort(named))}, còn chưa chia ${esc(moneyShort(Math.max(0, F - named)))}`}">
           <span class="bd-alloc__bar" aria-hidden="true"><span class="bd-alloc__auto" style="width:${pctNamed}%"></span><span class="bd-alloc__user" style="width:${pctUser}%"></span></span>
-          <span class="bd-alloc__txt">${over ? `⚠️ Đang chia vượt <b>${esc(moneyShort(over))}</b> so với phần linh hoạt` : `Đã chia <b>${esc(moneyShort(named))}</b> · còn chưa chia <b>${esc(moneyShort(Math.max(0, F - named)))}</b> (vào Khác)`}</span>
+          <span class="bd-alloc__txt">${over ? `⚠️ Tổng đã chia nhiều hơn tiền tiêu của tháng <b>${esc(moneyShort(over))}</b>` : `Đã chia <b>${esc(moneyShort(named))}</b> · còn chưa chia <b>${esc(moneyShort(Math.max(0, F - named)))}</b> (vào Khác)`}</span>
         </div>
       </div>`}
       ${habitHTML()}
       ${!noInc && presets.length ? `<div class="bd-head"><h2 class="section-title">Mẫu khởi điểm</h2><span class="bd-head__note">khoản tự đặt giữ nguyên</span></div>
       <div class="chips bd-presets" role="group" aria-label="Mẫu chia">${presets.map((p) => `<button type="button" class="chip" data-preset="${esc(p.id)}" aria-pressed="${curPreset === p.id}" title="${esc(p.desc)}">${p.icon} ${esc(p.short)}</button>`).join('')}
-        ${hs?.ready ? `<button type="button" class="chip" data-preset="habit" aria-pressed="${curPreset === 'habit'}">✨ Theo thói quen của tôi</button>` : ''}</div>` : ''}
-      ${envRows.length ? `<div class="bd-head"><h2 class="section-title">Từng khoản · ${plan?.payday ? 'kỳ này' : 'tháng này'}</h2><span class="bd-head__note">chạm để sửa</span></div>
+        ${hs?.ready ? `<button type="button" class="chip" data-preset="habit" aria-pressed="${curPreset === 'habit'}">✨ Theo thói quen của tôi</button>` : ''}</div>
+      ${(() => { const cp = presets.find((p) => p.id === curPreset); return cp ? `<p class="hint bd-preset-desc"><b>${esc(cp.name)}</b>: ${esc(cp.desc)}</p>` : ''; })()}` : ''}
+      ${envRows.length ? `<div class="bd-head"><h2 class="section-title">Từng khoản · tháng này</h2><span class="bd-head__note">chạm để sửa</span></div>
       <div class="card card--flush home-cats bd-cats"><ul class="list">${envRows.map((r) => envRow(r, daysLeft, F)).join('')}
         ${offIds.map((id) => offRow(id)).join('')}</ul></div>
       <button class="btn btn--soft btn--block pf-gap" data-add-env>＋ Thêm khoản riêng</button>` : ''}
-      ${noInc ? '' : `<div class="card bd-cap"><span class="bd-cap__k"><b>Một ngày tối đa</b><small>so với định mức ${esc(moneyShort(Math.round((flexOnly / (plan?.days || 30)) / 1000) * 1000))}/ngày, để cuối tháng không bị "mời" tiêu dồn</small></span>
+      ${noInc ? '' : `<div class="card bd-cap"><span class="bd-cap__k"><b>Một ngày tối đa</b><small>Mức tối đa trong một ngày, dựa trên mức trung bình ${esc(moneyShort(Math.round((flexOnly / (plan?.days || 30)) / 1000) * 1000))} mỗi ngày, để không tiêu dồn rồi cuối tháng bị hụt</small></span>
         <div class="segmented bd-cap__seg" role="group" aria-label="Mức hôm nay tối đa"><button type="button" aria-pressed="${mult === 1.5}" data-mult="1.5">1,5×</button><button type="button" aria-pressed="${mult === 2}" data-mult="2">2×</button></div></div>`}
       <div class="bd-head"><h2 class="section-title">Hạn mức khác</h2></div>
-      ${others.length ? `<div class="card card--flush set-group">${others.map(rowHTML).join('')}</div>` : '<p class="hint bd-empty">Đặt trần theo thành viên, thẻ chuyến đi hoặc hạn mức tổng bằng nút ＋.</p>'}
+      ${others.length ? `<div class="card card--flush set-group">${others.map(rowHTML).join('')}</div>` : '<p class="hint bd-empty">Bạn có thể đặt hạn mức riêng cho từng người, từng chuyến đi, hoặc cho tổng chi tiêu. Bấm ＋ để thêm.</p>'}
       <button class="btn btn--ghost btn--block pf-gap" data-suggest>✨ Gợi ý từ câu trả lời thói quen</button>
-      <p class="hint pf-note">Phần linh hoạt = thu nhập nền − cố định − để dành. Khoản bạn tự đặt (số tiền hoặc %) được giữ nguyên; phần còn lại chia theo mẫu đang chọn. Khoản <b>Ngày</b> cho dồn phần dư sang ngày sau trong tuần.</p>`;
+      <p class="hint pf-note">Tiền tiêu trong tháng = thu nhập hằng tháng − cố định − để dành. Khoản bạn tự đặt (số tiền hoặc %) được giữ nguyên, phần còn lại chia theo mẫu đang chọn. Khoản tính theo <b>ngày</b>: hôm nào tiêu ít, phần còn lại được cộng cho những ngày sau trong tuần.</p>`;
     if (params.cat) {
       const el = root.querySelector(`[data-cat="${CSS.escape(params.cat)}"]`);
       if (el) { el.classList.add('is-focus'); setTimeout(() => el.scrollIntoView({ block: 'center' }), 60); }
@@ -114,7 +116,7 @@ export function render(root, ctx) {
     const tag = r.source === 'user' ? (r.auto ? 'đã lưu từ gợi ý' : r.mode === 'pct' ? `tự đặt ${String(r.userPct).replace('.', ',')}%` : 'tự đặt') : 'theo mẫu';
     const share = F > 0 ? Math.round(((r.baseBudget ?? r.budget) / F) * 100) : 0;
     const canMove = left < 0 && has('moveBudget');
-    return `<li class="bd-cat" data-cat="${esc(r.categoryId)}"><button type="button" class="home-cat ${cls}" data-edit-env="${esc(r.categoryId)}" aria-label="${esc(`${r.name}, ${cadName(cad)}, ${moneyShort(r.budget)} mỗi kỳ, ${unit} ${left < 0 ? 'vượt' : 'còn'} ${moneyShort(Math.abs(left))}. Chạm để sửa`)}">
+    return `<li class="bd-cat" data-cat="${esc(r.categoryId)}"><button type="button" class="home-cat ${cls}" data-edit-env="${esc(r.categoryId)}" aria-label="${esc(`${r.name}, ${cadName(cad)}, ${moneyShort(r.budget)} mỗi tháng, ${unit} ${left < 0 ? 'vượt' : 'còn'} ${moneyShort(Math.abs(left))}. Chạm để sửa`)}">
       <span class="row__icon home-cat__ic" aria-hidden="true">${esc(r.icon || store.category(r.categoryId)?.icon || '•')}</span>
       <span class="home-cat__main">
         <span class="home-cat__top"><span class="home-cat__name">${esc(r.name)}<span class="home-cat__tag">${esc(tag)}</span></span><span class="home-cat__left money">${esc(moneyShort(r.budget))}<small class="bd-pct">${share}%</small></span></span>
@@ -136,7 +138,7 @@ export function render(root, ctx) {
   function habitHTML() {
     if (!has('habitStatus')) return '';
     let hs; try { hs = store.habitStatus(); } catch { return ''; }
-    if (hs.learning) return `<p class="bd-learn">🌱 Kipi đang học thói quen chi tiêu của bạn · ngày ${hs.day}/${hs.total}. Tới lúc đó hạn mức theo khoản dùng mẫu gia đình Việt hoặc số bạn tự đặt.</p>`;
+    if (hs.learning) return `<p class="bd-learn">🌱 Kipi đang tìm hiểu thói quen chi tiêu của nhà mình (ngày ${hs.day}/${hs.total}). Trong thời gian này, hạn mức từng khoản lấy theo mẫu bạn chọn hoặc số bạn tự đặt.</p>`;
     if (hs.ready && (!store.meta().habitProposalSeen || params.habit)) {
       return `<div class="card card--tint bd-habit"><p class="bd-habit__t">✨ Đã đủ 2 tháng dữ liệu — xem đề xuất hạn mức theo thói quen của bạn</p>
         <div class="bd-habit__acts"><button type="button" class="btn btn--soft btn--sm" data-habit>Xem đề xuất</button><button type="button" class="btn btn--ghost btn--sm" data-habit-later>Để sau</button></div></div>`;
@@ -146,7 +148,7 @@ export function render(root, ctx) {
   function openHabit() {
     let pr = null; try { pr = store.habitProposal(ymNow()); } catch (e) { console.warn(e); }
     if (!pr || !pr.rows.length) { ui.toast('Chưa đủ dữ liệu để đề xuất', { type: 'err' }); return; }
-    const sh = ui.sheet({ title: 'Đề xuất theo thói quen', content: `<p class="hint pf-sheet-intro">Trung bình chi thực tế các kỳ gần nhất, co lại cho vừa phần chi linh hoạt. Hạn mức bạn tự đặt giữ nguyên.</p>
+    const sh = ui.sheet({ title: 'Đề xuất theo thói quen', content: `<p class="hint pf-sheet-intro">Kipi lấy mức chi thực tế trung bình của các tháng gần đây, rồi điều chỉnh cho vừa với tiền tiêu của tháng. Hạn mức bạn tự đặt vẫn giữ nguyên.</p>
       <div class="card card--flush set-group">${pr.rows.map((r) => `<div class="row set-row bd-prop"><span class="row__icon" aria-hidden="true">${esc(r.icon || '•')}</span>
         <span class="row__main"><span class="row__title">${esc(r.name)}</span><span class="row__sub money">hiện ${esc(moneyShort(r.current))}</span></span>
         <span class="row__end money"><b>${esc(moneyShort(r.proposed))}</b></span></div>`).join('')}</div>
@@ -171,11 +173,11 @@ export function render(root, ctx) {
     const drawF = () => {
       f.innerHTML = `${tpl?.hint ? `<p class="hint pf-sheet-intro">Gồm: ${esc(tpl.hint)}${r.categoryIds?.length > 1 ? ` · ${r.categoryIds.length} hạng mục` : ''}.</p>` : r.categoryIds?.length ? `<p class="hint pf-sheet-intro">Gồm: ${esc(r.categoryIds.map((c) => store.category(c)?.name || c).join(', '))}.</p>` : ''}
         ${isKhac ? `<p class="hint">Khác = phần chưa chia cho khoản nào (${esc(moneyShort(r.budget))}). Muốn đổi, chỉnh các khoản khác.</p>` : `
-        ${chipGroup('mode', [{ id: 'amount', name: 'Số tiền' }, { id: 'pct', name: '% phần linh hoạt' }], st.mode, { label: 'Đặt theo' })}
-        ${st.mode === 'amount' ? moneyField('e-amt', `Mỗi ${plan0()?.payday ? 'kỳ' : 'tháng'}`, st.amount, { hint: F > 0 ? `≈ ${String(Math.round((st.amount / F) * 1000) / 10).replace('.', ',')}% của ${moneyShort(F)}` : '' })
-          : `<div class="field"><label for="e-pct">Phần trăm</label><div class="pf-money"><input id="e-pct" class="input num" inputmode="decimal" value="${String(st.pct).replace('.', ',')}"><span>%</span></div><p class="hint" data-pct-hint>≈ ${esc(moneyShort(Math.round((F * st.pct) / 100)))} mỗi ${plan0()?.payday ? 'kỳ' : 'tháng'}</p></div>`}`}
+        ${chipGroup('mode', [{ id: 'amount', name: 'Số tiền' }, { id: 'pct', name: '% tiền tiêu trong tháng' }], st.mode, { label: 'Đặt theo' })}
+        ${st.mode === 'amount' ? moneyField('e-amt', 'Mỗi tháng', st.amount, { hint: F > 0 ? `≈ ${String(Math.round((st.amount / F) * 1000) / 10).replace('.', ',')}% của ${moneyShort(F)}` : '' })
+          : `<div class="field"><label for="e-pct">Phần trăm</label><div class="pf-money"><input id="e-pct" class="input num" inputmode="decimal" value="${String(st.pct).replace('.', ',')}"><span>%</span></div><p class="hint" data-pct-hint>≈ ${esc(moneyShort(Math.round((F * st.pct) / 100)))} mỗi tháng</p></div>`}`}
         ${chipGroup('cad', CAD, st.cadence, { label: 'Nhịp theo dõi' })}
-        <p class="hint">${st.cadence === 'day' ? 'Ngày: mỗi ngày một mức, hôm nay tiêu ít thì phần dư dồn sang ngày sau trong tuần.' : st.cadence === 'week' ? 'Tuần: một mức cho cả tuần (thứ Hai → Chủ nhật).' : 'Tháng: một mức cho cả kỳ, tiêu lúc nào cũng được.'}</p>
+        <p class="hint">${st.cadence === 'day' ? 'Ngày: mỗi ngày một mức, hôm nào tiêu ít thì phần còn lại được cộng cho những ngày sau trong tuần.' : st.cadence === 'week' ? 'Tuần: một mức cho cả tuần (thứ Hai → Chủ nhật).' : 'Tháng: một mức cho cả tháng, tiêu lúc nào cũng được.'}</p>
         <div class="sheet__actions">${isKhac ? '' : '<button class="btn btn--primary btn--block" type="submit">Lưu</button>'}
           ${isKhac ? '<button class="btn btn--primary btn--block" type="button" data-cad-only>Lưu nhịp</button>' : ''}
           ${!isKhac && b0 && !b0.custom ? '<button type="button" class="btn btn--ghost btn--block" data-reset>Trả về theo mẫu</button>' : ''}
@@ -187,7 +189,7 @@ export function render(root, ctx) {
         if (amtGet) st.amount = amtGet() || 0;
         const pi = f.querySelector('#e-pct'); if (pi) st.pct = Math.max(0, Math.min(100, Number(String(pi.value).replace(',', '.')) || 0));
       };
-      f.querySelector('#e-pct')?.addEventListener('input', () => { readF(); const h = f.querySelector('[data-pct-hint]'); if (h) h.textContent = `≈ ${moneyShort(Math.round((F * st.pct) / 100))} mỗi ${plan0()?.payday ? 'kỳ' : 'tháng'}`; });
+      f.querySelector('#e-pct')?.addEventListener('input', () => { readF(); const h = f.querySelector('[data-pct-hint]'); if (h) h.textContent = `≈ ${moneyShort(Math.round((F * st.pct) / 100))} mỗi tháng`; });
       f.querySelector('[data-reset]')?.addEventListener('click', () => { store.resetEnvelope(id); sh.close(); ui.toast('Đã trả về theo mẫu', { type: 'ok' }); });
       f.querySelector('[data-off]')?.addEventListener('click', () => {
         if (b0?.custom) { store.resetEnvelope(id); sh.close(); ui.toast('Đã xoá khoản riêng'); return; }
@@ -203,7 +205,7 @@ export function render(root, ctx) {
       store.saveEnvelope({ id, ...(st.mode === 'pct' ? { pct: st.pct } : { amount: st.amount }), cadence: st.cadence, name: b0?.name || (tpl ? tpl.name : r.name), icon: b0?.icon || tpl?.icon || r.icon, categoryIds: r.categoryIds });
       sh.close();
       const E2 = envNow();
-      ui.toast(E2 && E2.over > 0 ? `Đã lưu. Đang chia vượt ${moneyShort(E2.over)}: bớt khoản khác nhé` : 'Đã lưu khoản', { type: E2 && E2.over > 0 ? 'default' : 'ok', duration: E2 && E2.over > 0 ? 5000 : 2500 });
+      ui.toast(E2 && E2.over > 0 ? `Đã lưu. Tổng đã chia nhiều hơn tiền tiêu của tháng ${moneyShort(E2.over)}, bạn bớt ở khoản khác nhé` : 'Đã lưu khoản', { type: E2 && E2.over > 0 ? 'default' : 'ok', duration: E2 && E2.over > 0 ? 5000 : 2500 });
     });
     drawF();
   }
@@ -342,7 +344,7 @@ export function render(root, ctx) {
     if (e.target.closest('[data-new]')) return edit(null);
     if (e.target.closest('[data-accept]')) return accept();
     const pr = e.target.closest('[data-preset]');
-    if (pr) { store.setFlexPreset(pr.dataset.preset); ui.toast(`Đã chọn mẫu ${pr.textContent.trim()}. Khoản tự đặt giữ nguyên`, { type: 'ok' }); return; }
+    if (pr) { store.setFlexPreset(pr.dataset.preset); { const pn = (has('flexPresets') ? store.flexPresets() : []).find((x) => x.id === pr.dataset.preset)?.name || pr.textContent.trim(); ui.toast(`Đã chọn mẫu "${pn}". Khoản bạn tự đặt vẫn giữ nguyên`, { type: 'ok' }); } return; }
     const on = e.target.closest('[data-env-on]'); if (on) { store.setEnvelopeEnabled(on.dataset.envOn, true); return; }
     if (e.target.closest('[data-add-env]')) return addEnv();
     const ee = e.target.closest('[data-edit-env]'); if (ee) return editEnv(ee.dataset.editEnv);
@@ -350,7 +352,7 @@ export function render(root, ctx) {
     if (e.target.closest('[data-habit-later]')) { store.saveMeta({ habitProposalSeen: true }); params.habit = null; return; }
     const mv = e.target.closest('[data-move]'); if (mv) return openEnvMove(ctx, mv.dataset.move);
     const m = e.target.closest('[data-mult]');
-    if (m) { store.saveSettings({ dailyCapMult: Number(m.dataset.mult) }); ui.toast(`Mức hôm nay tối đa ${m.textContent} định mức`, { type: 'ok' }); return; }
+    if (m) { store.saveSettings({ dailyCapMult: Number(m.dataset.mult) }); ui.toast(`Một ngày chi tối đa gấp ${m.textContent.replace('×', '')} lần mức thường`, { type: 'ok' }); return; }
     if (e.target.closest('[data-suggest]')) return suggest();
     const r = e.target.closest('[data-id]'); if (r) edit(D.budgets().find((b) => b.id === r.dataset.id));
   });
@@ -376,9 +378,9 @@ export function openEnvMove(ctx, toId, { onDone } = {}) {
   const donors = E.rows.filter((r) => r.categoryId !== toId && winLeft(r) >= 10000)
     .sort((a, b) => (a.cadence === 'month' ? 0 : 1) - (b.cadence === 'month' ? 0 : 1) || winLeft(b) - winLeft(a));
   if (!donors.length) { ui.toast('Chưa khoản nào còn dư để chuyển', { type: 'err' }); return; }
-  const unit = (r) => (r.cadence === 'month' ? (E.plan.payday ? 'kỳ này' : 'tháng này') : 'tuần này');
+  const unit = (r) => (r.cadence === 'month' ? 'tháng này' : 'tuần này');
   const box = document.createElement('div');
-  box.innerHTML = `<p class="hint pf-sheet-intro">${tl < 0 ? `${esc(to.name)} ${unit(to)} đang vượt ${esc(moneyShort(-tl))}.` : `${esc(to.name)} ${unit(to)} còn ${esc(moneyShort(tl))}.`} Chuyển hạn mức trong ${E.plan.payday ? 'kỳ' : 'tháng'} này, ${E.plan.payday ? 'kỳ' : 'tháng'} sau trở lại như cũ.</p>
+  box.innerHTML = `<p class="hint pf-sheet-intro">${tl < 0 ? `${esc(to.name)} ${unit(to)} đang vượt ${esc(moneyShort(-tl))}.` : `${esc(to.name)} ${unit(to)} còn ${esc(moneyShort(tl))}.`} Chỉ chuyển hạn mức trong tháng này, sang tháng sau sẽ trở lại như cũ.</p>
     <div class="card card--flush set-group">${donors.slice(0, 6).map((d) => { const v = Math.min(need, Math.floor(winLeft(d) / 10000) * 10000); return `<button type="button" class="row row--tap set-row" data-from="${esc(d.categoryId)}" data-v="${v}">
       <span class="row__icon" aria-hidden="true">${esc(d.icon || '•')}</span><span class="row__main"><span class="row__title">${esc(d.name)}</span><span class="row__sub">${unit(d)} còn ${esc(moneyShort(winLeft(d)))}</span></span>
       <span class="row__end money">−${esc(moneyShort(v))}</span></button>`; }).join('')}</div>`;

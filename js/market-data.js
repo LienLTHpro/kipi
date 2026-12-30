@@ -225,7 +225,7 @@ export function formatValue(ind) {
 /** Đơn vị hiển thị ngắn bên dưới số. */
 export function unitLabel(ind) {
   const u = ind?.unit || '';
-  if (ind?.id === 'lai-suat-12t') return 'kỳ hạn 12 tháng, /năm';
+  if (ind?.id === 'lai-suat-12t') return 'gửi 12 tháng, /năm';
   if (u === 'VND/lượng') return isNum(ind.sell) ? 'bán ra, đồng/lượng' : 'đồng/lượng';
   if (u === 'VND/chỉ') return 'đồng/chỉ';
   if (u === 'VND/USD') return 'đồng/USD';

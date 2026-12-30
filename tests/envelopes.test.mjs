@@ -84,11 +84,11 @@ check('Ăn ngoài tuần dùng ≥ 70% → alert 70 có "nấu ở nhà" + đi c
   flex15(); add('an-uong', 300000, 16); add('an-uong', 200000, 17); add('an-uong', 250000, 18);
   const e = env(nov(19), 'an-uong');
   assert.equal(e.level, '70'); assert.equal(e.alert.key, 'an-uong:70:2026-11-16');
-  assert.match(e.alert.text, /^Tiền ăn uống tuần này còn 300k cho 4 ngày — nấu ở nhà vài bữa sẽ vừa ngân sách \(đi chợ tuần còn 420k\)$/);
+  assert.match(e.alert.text, /^Tiền ăn uống tuần này chỉ còn 300 nghìn cho 4 ngày\. Nấu ở nhà vài bữa là giữ được trong hạn mức\. Tiền đi chợ tuần này vẫn còn 420 nghìn\.$/);
   const al = store.envelopeAlerts(nov(19));
   assert.equal(al[0].id, 'an-uong'); assert.equal(al[0].level, '70');
   const r = store.checkLimit({ type: 'chi', categoryId: 'an-uong', amount: 200000, date: dn(19) });
-  assert.equal(r.env.level, '90'); assert.equal(r.env.alert.level, '90'); assert.match(r.env.alert.text, /còn 100k cho 4 ngày/);
+  assert.equal(r.env.level, '90'); assert.equal(r.env.alert.level, '90'); assert.match(r.env.alert.text, /còn 100 nghìn cho 4 ngày/);
   store.markEnvAlert(r.env.alert.key, 'shown');
   assert.equal(store.checkLimit({ type: 'chi', categoryId: 'an-uong', amount: 210000, date: dn(19) }).env.alert, null);
   // ghi khoản nhỏ không vượt ngưỡng mới → không báo
@@ -103,15 +103,15 @@ check('Ăn ngoài tuần dùng ≥ 70% → alert 70 có "nấu ở nhà" + đi c
 check('vượt tuần → alert over; theo đà sẽ vượt → pace', () => {
   flex15(); add('an-uong', 1.1e6, 16);
   const e = env(nov(18), 'an-uong');
-  assert.equal(e.level, 'over'); assert.match(e.alert.text, /đã vượt 50k — mấy ngày tới nấu ở nhà nhé/);
+  assert.equal(e.level, 'over'); assert.match(e.alert.text, /đã vượt 50 nghìn\. Mấy ngày tới mình nấu cơm nhà nhé\./);
   flex15(); add('an-uong', 500000, 17);
-  assert.equal(env(nov(18), 'an-uong').level, 'pace'); assert.match(env(nov(18), 'an-uong').alert.text, /đang tiêu nhanh/);
+  assert.equal(env(nov(18), 'an-uong').level, 'pace'); assert.match(env(nov(18), 'an-uong').alert.text, /đang chi nhanh hơn dự tính/);
 });
 check('Mua sắm nhịp tháng: còn 300k cho 13 ngày → alert 70 theo kỳ', () => {
   flex15(); add('mua-sam', 900000, 10);
   const e = env(nov(18), 'mua-sam');
   assert.equal(e.level, '70'); assert.equal(e.alert.window, 'period');
-  assert.equal(e.alert.text, 'Mua sắm cá nhân tháng này còn 300k cho 13 ngày — món chưa gấp để sang tháng sau');
+  assert.equal(e.alert.text, 'Mua sắm cá nhân tháng này chỉ còn 300 nghìn cho 13 ngày. Món nào chưa gấp thì để sang tháng sau.');
 });
 check('"Chuyển từ khoản khác" (moveBudget có ngày): khoản nhịp ngày cộng thẳng vào tuần, khoản cho bớt đi', () => {
   flex15(); add('an-uong', 1e6, 16);

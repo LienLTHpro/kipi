@@ -1,8 +1,8 @@
-// Màn "Tổng kết kỳ" ăn mừng tiết kiệm (docs/ba/SAVINGS_CELEBRATE_YCPT.md §2, §3, §5). Route: #/celebrate?ym=YYYY-MM[&auto=1][&from=reports]
-// Câu chữ: CHỈ lấy từ js/data/praise.js (COPY, PRAISE_TIERS, NO_SURPLUS_LINES) — bản nháp chờ UX writing.
+// Màn "Tổng kết tháng" khen tiết kiệm (docs/ba/SAVINGS_CELEBRATE_YCPT.md §2, §3, §5). Route: #/celebrate?ym=YYYY-MM[&auto=1][&from=reports]
+// Câu chữ: CHỈ lấy từ js/data/praise.js (COPY, PRAISE_TIERS, NO_SURPLUS_LINES), bản chốt docs/ba/COPY_APPROVED.md.
 import { money, moneyShort, escapeHTML as esc } from '../format.js';
-import { fillPraise } from '../analysis.js';
-import { COPY, fill, NO_SURPLUS_LINES } from '../data/praise.js';
+import { praiseText } from '../analysis.js';
+import { COPY, fill } from '../data/praise.js';
 import { BRAND } from '../brand.js';
 import { loadMarket } from './market.js';
 
@@ -10,7 +10,8 @@ const C = COPY.screen, T = COPY.targets;
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const dm = (s) => (s ? `${Number(String(s).slice(8, 10))}/${Number(String(s).slice(5, 7))}` : '');
 const pct = (v) => `${String(Math.round(v * 10) / 10).replace('.', ',')}%`;
-const lower1 = (s) => String(s || '').charAt(0).toLowerCase() + String(s || '').slice(1);
+/** Tiêu đề màn: người nhận lương "Tổng kết tháng chi tiêu 5/1–4/2"; tính từ ngày 1 "Tổng kết tháng 1/2027". */
+export const reviewTitle = (r) => (r.payday ? fill(C.titlePayday, { label: `${dm(r.from)}–${dm(r.to)}` }) : fill(C.titleCalendar, { label: `${Number(String(r.ym).slice(5, 7))}/${String(r.ym).slice(0, 4)}` }));
 
 /** Linh vật Kipi: gà con neon ôm đồng xu vàng (SVG thuần, theo DESIGN.md §2.3 PA C). */
 export function mascotSVG(size = 120) {
@@ -87,12 +88,12 @@ export async function drawShareCard(r, { showAmount = true } = {}) {
   g.font = F(400, 120); g.fillText(tier ? tier.emoji : C.noneEmoji, 820, 210);
   g.fillStyle = '#FFC83D'; g.font = F(600, 44);
   if (tier) g.fillText(fill(C.badgeNew, { badge: tier.badge }), 540, 560);
-  g.fillStyle = '#C9E9DD'; g.font = F(500, 36); g.fillText(fill(C.title, { label: lower1(r.label) }), 540, 630);
+  g.fillStyle = '#C9E9DD'; g.font = F(500, 36); g.fillText(reviewTitle(r), 540, 630);
   let y = 720;
-  if (showAmount && r.surplus > 0) { g.fillStyle = '#FFFFFF'; g.font = F(600, 120); g.fillText(money(r.surplus), 540, 790); y = 900; }
-  g.fillStyle = '#FFFFFF'; g.font = F(500, 46);
-  const line = r.praise ? fillPraise(r.praise.line, showAmount ? moneyShort(r.surplus) : '') : '';
-  for (const l of wrap(g, line, 880).slice(0, 5)) { g.fillText(l, 540, y); y += 64; }
+  if (showAmount && r.surplus > 0) { g.fillStyle = '#FFFFFF'; g.font = F(600, 120); g.fillText(money(r.surplus), 540, 790); y = 880; }
+  g.fillStyle = '#FFFFFF'; g.font = F(500, 42);
+  const line = praiseText(r, { hidden: !showAmount });
+  for (const l of wrap(g, line, 900).slice(0, 6)) { g.fillText(l, 540, y); y += 58; }
   g.fillStyle = '#3EF0C0'; g.font = F(600, 34); g.fillText(fill(C.cardBrand, { name: BRAND.name, slogan: BRAND.slogan }), 540, 1270);
   return new Promise((ok) => cv.toBlob((b) => ok(b), 'image/png'));
 }
@@ -121,15 +122,14 @@ export function render(root, ctx) {
 
   const has = r.surplus > 0;
   const tier = r.tierInfo;
-  const praise = r.praise ? fillPraise(r.praise.line, moneyShort(r.surplus)) : NO_SURPLUS_LINES[0];
+  const praise = praiseText(r);
   const chips = [];
   if (has && r.delta != null) chips.push(r.delta > 0 ? fill(C.moreThanPrev, { amount: moneyShort(r.delta) }) : r.delta < 0 ? fill(C.lessThanPrev, { amount: moneyShort(r.prev.surplus) }) : C.sameAsPrev);
-  if (has && r.best) chips.push(fill(C.best, { name: r.best.name, amount: moneyShort(r.best.diff) }));
-  if (has && r.streak >= 2) chips.push(`🔥 ${fill(C.streak, { n: r.streak })}`);
+  if (has && r.streak >= 2) chips.push(`🌿 ${fill(C.streak, { n: r.streak })}`);
 
   root.innerHTML = `${head}
     <section class="card card--hero cel-hero${has ? '' : ' cel-hero--none'}" aria-label="${esc(C.aria)}" data-hero>
-      <p class="cel-period">${esc(fill(C.title, { label: lower1(r.label) }))}</p>
+      <p class="cel-period">${esc(reviewTitle(r))}</p>
       <div class="cel-art">${mascotSVG(128)}<span class="cel-tier" aria-hidden="true">${has ? tier.emoji : C.noneEmoji}</span></div>
       ${has ? `<span class="badge badge--gold cel-badge">${esc(fill(C.badgeNew, { badge: tier.badge }))}</span>` : ''}
       <p class="cel-kicker">${esc(has ? C.kicker : C.kickerNone)}</p>
@@ -137,14 +137,18 @@ export function render(root, ctx) {
       <p class="cel-praise">${esc(praise)}</p>
       ${chips.length ? `<ul class="cel-chips">${chips.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
     </section>
+    ${has && r.best ? `<section class="section cel-best"><h2 class="section-title">${esc(C.bestHead)}</h2>
+      <div class="card card--flush"><ul class="list"><li class="row"><span class="row__icon" aria-hidden="true">${esc(r.best.icon || '🏅')}</span>
+        <span class="row__main"><span class="row__title">${esc(fill(C.best, { name: r.best.name, amount: moneyShort(r.best.diff) }))}</span></span></li></ul></div></section>` : ''}
     ${!has && r.overs.length ? `<section class="section cel-over"><h2 class="section-title">${esc(C.overHead)}</h2>
       <div class="card card--flush"><ul class="list">${r.overs.map((o) => `<li class="row"><span class="row__icon" aria-hidden="true">${esc(o.icon || '📦')}</span>
         <span class="row__main"><span class="row__title">${esc(fill(C.overRow, { name: o.name, amount: moneyShort(o.over) }))}</span></span></li>`).join('')}</ul></div></section>` : ''}
     ${has ? `<section class="section cel-where" aria-labelledby="cel-where-h"><h2 class="section-title" id="cel-where-h">${esc(T.heading)}</h2>
-      <div class="cel-targets" data-targets></div><p class="cel-disc tiny">${esc(T.disclaimer)}</p></section>` : ''}
+      <p class="cel-lead small muted">${esc(T.lead)}</p><div class="cel-targets" data-targets></div><p class="cel-disc tiny">${esc(T.disclaimer)}</p></section>` : ''}
     <div class="cel-actions">
       ${has ? `<button type="button" class="btn btn--primary btn--block" data-share>${ui.icon('share', 18)}<span>${esc(C.share)}</span></button>`
     : `<a class="btn btn--primary btn--block" href="#/budgets">${esc(C.rebudget)}</a>`}
+      <a class="btn btn--soft btn--block" href="#/reports?badges=1">${esc(C.badges)}</a>
       <button type="button" class="btn btn--ghost btn--block" data-close>${esc(C.close)}</button>
     </div>`;
 
@@ -153,11 +157,13 @@ export function render(root, ctx) {
     return t.items.map((it) => {
       let end = '', extra = '';
       if (it.goalId && it.amount > 0) end = `<button type="button" class="btn btn--soft btn--sm" data-goal="${esc(it.goalId)}" data-amt="${it.amount}" data-name="${esc(it.title)}">${esc(fill(T.goalCta, { amount: moneyShort(it.amount) }))}</button>`;
-      else if (it.href) end = `<a class="btn btn--soft btn--sm" href="${esc(it.href)}">${esc(T.emergencyCta)}</a>`;
+      else if (it.href) end = `<a class="btn btn--soft btn--sm" href="${esc(it.href)}">${esc(it.key === 'rates' ? T.ratesCta : T.emergencyCta)}</a>`;
       if (it.rates?.length) {
         extra = `<ol class="cel-rates">${it.rates.map((x) => `<li><span>${esc(x.bank)}</span><b class="num">${esc(pct(x.rate))}</b></li>`).join('')}</ol>
           <p class="tiny muted cel-src">${esc(fill(T.ratesSource, { source: it.source?.name || '', date: dm(it.asOf) }))}</p>`;
       }
+      // gợi ý lãi suất: câu dài, nút "Xem danh sách" đặt dưới danh sách để chữ không bị ép hẹp
+      if (it.key === 'rates' && end) { extra += `<div class="cel-target__cta">${end}</div>`; end = ''; }
       return `<div class="card cel-target cel-target--${it.key}"><div class="cel-target__row"><span class="cel-target__ic" aria-hidden="true">${esc(it.icon)}</span>
         <span class="cel-target__main"><b>${esc(it.title)}</b><span class="small muted">${esc(it.text)}</span></span>${end}</div>${extra}</div>`;
     }).join('');

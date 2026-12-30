@@ -77,7 +77,7 @@ check('AC-P3: kỳ lương 5/1–4/2 (31 ngày); 3/1 thuộc kỳ 5/12–4/1; l�
   family();
   assert.equal(store.payCycleDay(), 5);
   const k = store.budgetPeriod('2027-01');
-  assert.equal(k.from, '2027-01-05'); assert.equal(k.to, '2027-02-04'); assert.equal(k.days, 31); assert.equal(k.label, 'Kỳ lương 5/1–4/2');
+  assert.equal(k.from, '2027-01-05'); assert.equal(k.to, '2027-02-04'); assert.equal(k.days, 31); assert.equal(k.label, 'Tháng chi tiêu 5/1–4/2');
   assert.equal(store.periodKeyOf('2027-01-03'), '2026-12'); assert.equal(store.periodKeyOf('2027-01-05'), '2027-01'); assert.equal(store.periodKeyOf('2027-02-04'), '2027-01');
   assert.equal(store.budgetPeriod('2027-02').days, 28);
   store.setPayCycle('calendar');
@@ -87,7 +87,7 @@ check('AC-P3: kỳ lương 5/1–4/2 (31 ngày); 3/1 thuộc kỳ 5/12–4/1; l�
 check('AC-P4: cố định kỳ 5/1–4/2 = SHP 5tr + nhà 7tr + bảo hiểm 3tr + trích quỹ học phí 3tr = 18tr; F = 45 − 18 − 5 = 22tr; d = F ÷ 31', () => {
   family();
   const p = store.budgetPlan('2027-01', { now: at(10, 1) });
-  assert.equal(p.from, '2027-01-05'); assert.equal(p.to, '2027-02-04'); assert.equal(p.days, 31); assert.equal(p.label, 'Kỳ lương 5/1–4/2');
+  assert.equal(p.from, '2027-01-05'); assert.equal(p.to, '2027-02-04'); assert.equal(p.days, 31); assert.equal(p.label, 'Tháng chi tiêu 5/1–4/2');
   assert.equal(p.incomeBase, 45e6); assert.equal(p.fixed.monthly, 15e6); assert.equal(p.fixed.fund, 3e6); assert.equal(p.fixed.total, 18e6);
   assert.equal(p.saving.total, 5e6); assert.equal(p.flexMonth, 22e6); assert.equal(p.dailyNorm, Math.round(22e6 / 31));
   assert.equal(p.start, '2027-01-05'); assert.equal(p.daysLeft, 26);
@@ -102,7 +102,7 @@ check('AC-P5: dailyGuide, weekPlan (vắt 2 kỳ), categoryPlan, homeSummary dù
   const rows = store.categoryPlan(undefined, { now: at(10, 1) });
   near(rows.reduce((s, r) => s + r.budget, 0), 22e6, 5);
   const h = store.homeSummary(at(10, 1));
-  assert.equal(h.plan.ym, '2027-01'); assert.equal(h.month.label, 'Kỳ lương 5/1–4/2'); assert.equal(h.month.budget, 22e6); assert.equal(h.month.fromStart, false);
+  assert.equal(h.plan.ym, '2027-01'); assert.equal(h.month.label, 'Tháng chi tiêu 5/1–4/2'); assert.equal(h.month.budget, 22e6); assert.equal(h.month.fromStart, false);
   // ngày 3/1 (trước ngày lương) vẫn thuộc kỳ tháng 12 (bắt đầu 27/12)
   const h2 = store.homeSummary(at(3, 1));
   assert.equal(h2.plan.ym, '2026-12'); assert.equal(h2.plan.start, '2026-12-27'); assert.equal(h2.plan.to, '2027-01-04');
@@ -140,8 +140,8 @@ check('sổ cũ có lương ngày 5, chưa chọn tay → tự theo ngày lươn
   assert.equal(store.settings().payCycle, 'auto'); assert.equal(store.meta().payCycleChosen, false);
   assert.equal(store.payCycleDay(), 5);
   const k = store.currentPeriod(at(27, 12, 2026));
-  assert.equal(k.from, '2026-12-05'); assert.equal(k.to, '2027-01-04'); assert.equal(k.label, 'Kỳ lương 5/12–4/1');
-  assert.equal(store.homeSummary(at(27, 12, 2026)).plan.label, 'Kỳ lương 5/12–4/1');
+  assert.equal(k.from, '2026-12-05'); assert.equal(k.to, '2027-01-04'); assert.equal(k.label, 'Tháng chi tiêu 5/12–4/1');
+  assert.equal(store.homeSummary(at(27, 12, 2026)).plan.label, 'Tháng chi tiêu 5/12–4/1');
 });
 check('lương hưu nhận hằng tháng ngày cố định cũng tính là lương', () => {
   oldBook({ kind: 'luong-huu' });
@@ -171,9 +171,9 @@ check('chưa chọn tay: thêm / sửa ngày / xoá lương → kỳ tự đổi
   store.resetAll();
   assert.equal(store.payCycleDay(), 0);
   const inc = store.saveIncome({ incomeKind: 'luong', name: 'Lương', amount: 30e6, freq: 'month', day: 5, memberId: 'me', startDate: '2026-12-01' });
-  assert.equal(store.payCycleDay(), 5); assert.equal(store.currentPeriod(at(27, 12, 2026)).label, 'Kỳ lương 5/12–4/1');
+  assert.equal(store.payCycleDay(), 5); assert.equal(store.currentPeriod(at(27, 12, 2026)).label, 'Tháng chi tiêu 5/12–4/1');
   store.saveIncome({ ...inc, day: 10 });
-  assert.equal(store.payCycleDay(), 10); assert.equal(store.currentPeriod(at(27, 12, 2026)).label, 'Kỳ lương 10/12–9/1');
+  assert.equal(store.payCycleDay(), 10); assert.equal(store.currentPeriod(at(27, 12, 2026)).label, 'Tháng chi tiêu 10/12–9/1');
   store.saveIncome({ ...store.profile().incomes.find((x) => x.id === inc.id), day: 1 });
   assert.equal(store.payCycleDay(), 0); // lương mùng 1 = lịch dương
   store.deleteIncome(inc.id);

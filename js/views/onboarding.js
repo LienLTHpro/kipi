@@ -24,7 +24,7 @@ const esc = escapeHTML;
 // = thu nhập tháng − khoản cố định quy ra tháng − để dành cho mục tiêu (xem flexMonthly()).
 export const DONE_COPY = {
   title: 'Chào mừng {name} đến với {app}!',
-  sub: 'Tháng này nhà mình có khoảng {flex} để chi tiêu linh hoạt, sau khi đã để riêng tiền cố định. Cùng giữ nhịp nhé!',
+  sub: 'Tháng này nhà mình có khoảng {flex} để tiêu trong tháng, sau khi đã để riêng tiền cố định. Cùng giữ nhịp nhé!',
   subNoIncome: 'Nhập thu nhập để {app} tính giúp mỗi tháng còn bao nhiêu để tiêu nhé.',
   primary: 'Vào trang chủ',
   secondary: 'Ghi khoản đầu tiên bằng giọng nói',
@@ -48,8 +48,8 @@ export function doneCopy({ name, appName, income, fixedMonthly, goalMonthly } = 
 // Câu nhận xét ở thẻ tổng hợp khoản cố định (theo % thu nhập)
 const FIXED_NOTE = {
   noIncome: 'Nhập thu nhập ở bước trước để Kipi so sánh giúp.',
-  light: 'Vừa phải: còn nhiều chỗ cho chi tiêu linh hoạt và để dành.',
-  mid: 'Khá ổn, nhưng khoản cố định đã gần một nửa thu nhập. Chi linh hoạt nên dè dặt hơn.',
+  light: 'Vừa phải: còn nhiều chỗ cho tiền tiêu hằng ngày và để dành.',
+  mid: 'Khá ổn, nhưng khoản cố định đã gần một nửa thu nhập. Tiền tiêu trong tháng nên dè dặt hơn.',
   heavy: 'Hơi nặng: hơn một nửa thu nhập là khoản cố định. Xem có khoản nào giảm được không nhé.',
 };
 const FIXED_ICONS = ['📌', '🏠', '💡', '🚰', '🌐', '📱', '🎒', '🛡️', '💳', '🅿️', '🧹', '🧒', '👵', '🏋️', '🎵', '📺', '☁️', '🚗', '⛽', '🐶', '🕯️', '📚', '💊', '🎁'];
@@ -613,7 +613,7 @@ export function render(root, ctx) {
     rows.push(['fixed', '🔁', nFx ? `${nFx} khoản cố định` : 'Khoản cố định', nFx ? (m ? `Bình quân ~${moneyShort(m)}/tháng` : 'Chưa có số tiền') : 'Chưa có']);
     rows.push(['goal', g?.icon || '🎯', 'Mục tiêu', g ? (gg?.monthlyNeed ? `${g.name} · ${moneyShort(gg.monthlyNeed)}/tháng` : g.name) : 'Chưa đặt']);
     const flex = flexMonthly({ income: st.income, fixedMonthly: m, goalMonthly: goal });
-    if (flex != null && (m || goal)) rows.push([null, '✨', 'Còn lại cho chi linh hoạt', `≈ ${money(flex)}/tháng`]);
+    if (flex != null && (m || goal)) rows.push([null, '✨', 'Còn lại để tiêu trong tháng', `≈ ${money(flex)}/tháng`]);
     return `<ul class="card ob-done__sum">${rows.map(([step, ic, k, v]) => `<li><span class="ob-done__ic" aria-hidden="true">${ic}</span>
       <span class="ob-done__txt"><span class="ob-done__k">${esc(k)}</span><b class="ob-done__v money">${esc(v)}</b></span>
       ${step ? `<button type="button" class="icon-btn ob-done__edit" data-edit-step="${step}" aria-label="Sửa ${esc(k.toLowerCase())}">${icon('edit', 18)}</button>` : '<span class="ob-done__edit" aria-hidden="true"></span>'}</li>`).join('')}</ul>`;
@@ -803,7 +803,7 @@ export function render(root, ctx) {
     return `${moneyBox(r.key, 'Số tiền gửi', a.value, { attr: 'data-sval' })}
       <div class="pf-2col"><div><label class="field-label" for="inc-rate-${esc(r.key)}">Lãi suất %/năm</label><input id="inc-rate-${esc(r.key)}" class="input" data-srate inputmode="decimal" maxlength="5" placeholder="VD: 5,2" value="${a.ratePct ? String(a.ratePct).replace('.', ',') : ''}"></div>
         <div><label class="field-label" for="inc-open-${esc(r.key)}">Ngày gửi</label><input id="inc-open-${esc(r.key)}" class="input" type="date" data-sopen value="${esc(a.openDate || '')}"></div></div>
-      <p class="field-label ob-fx__lbl">Kỳ hạn</p><div class="chips" data-sterm role="group" aria-label="Kỳ hạn">${TERM_CHIPS.map((t) => chip('data-t', t, n0(a.termMonths) === t, `${t} tháng`)).join('')}</div>
+      <p class="field-label ob-fx__lbl">Gửi bao lâu</p><div class="chips" data-sterm role="group" aria-label="Gửi bao lâu">${TERM_CHIPS.map((t) => chip('data-t', t, n0(a.termMonths) === t, `${t} tháng`)).join('')}</div>
       <p class="ob-sav-prev" data-sprev aria-live="polite">${esc(savPrev(a))}</p>`;
   }
   const savPrev = (a) => { const it = savingsInterestLocal(a); const m = maturityLocal(a); return it && m ? `Lãi ~${moneyShort(it)} về ${fmtDMY(m)}` : 'Nhập số gửi và lãi suất để xem tiền lãi.'; };
@@ -836,7 +836,7 @@ export function render(root, ctx) {
   }
   /** Loại có sàn (kinh doanh, làm thêm, hoa hồng): gợi ý tính phần thấp nhất vào thu nhập nền (§2.2). */
   const floorHTML = (r) => (incomeKind(r.incomeKind).inBase === 'floor' && n0(r.amountMin) > 0 && isRegular(r)
-    ? (r.inBase ? `<p class="hint ob-fx__hint">✓ ${esc(moneyShort(r.amountMin))} mỗi tháng tính vào thu nhập nền.</p>` : `<p class="pf-floor">Mỗi tháng ít nhất ${esc(moneyShort(r.amountMin))}? <button type="button" class="btn btn--soft btn--sm" data-ifloor-yes>Tính ${esc(moneyShort(r.amountMin))} này vào thu nhập nền</button></p>`) : '');
+    ? (r.inBase ? `<p class="hint ob-fx__hint">✓ ${esc(moneyShort(r.amountMin))} mỗi tháng tính vào thu nhập hằng tháng.</p>` : `<p class="pf-floor">Mỗi tháng ít nhất ${esc(moneyShort(r.amountMin))}? <button type="button" class="btn btn--soft btn--sm" data-ifloor-yes>Tính ${esc(moneyShort(r.amountMin))} này vào thu nhập hằng tháng</button></p>`) : '');
   function incSummaryHTML() {
     if (!incLive().length) return '';
     return incomeCardHTML(incSum(), { cls: 'ob-inc-sum' });
@@ -1181,7 +1181,7 @@ export function render(root, ctx) {
         <button type="button" class="icon-btn ob-fx__del" data-fx-del="${esc(r.key)}" aria-label="Bỏ ${esc(m.name)}">${icon('trash', 18)}</button></div>
       <label class="field-label" for="fx-amt-${esc(r.key)}">Mỗi tháng nhà mình định tiêu</label>
       <span class="pf-money ob-fx__money"><input id="fx-amt-${esc(r.key)}" class="input num" data-famt inputmode="numeric" placeholder="VD: 8.000.000" value="${r.amount ? fmtMoneyInput(r.amount) : ''}"><span>đ</span></span>
-      <p class="hint">Lưu thành hạn mức “Ăn uống &amp; đi chợ”, nằm trong phần chi linh hoạt. Không tính vào khoản cố định.</p>
+      <p class="hint">Lưu thành hạn mức “Ăn uống &amp; đi chợ”, nằm trong tiền tiêu của tháng, không tính vào khoản cố định.</p>
       <div class="ob-fx__acts"><button type="button" class="btn btn--ghost btn--sm" data-living="ask">Đổi lại</button>
         <button type="button" class="btn btn--soft btn--sm ob-fx__done" data-fx-done>${icon('check', 18)} Xong</button></div>
     </li>`;

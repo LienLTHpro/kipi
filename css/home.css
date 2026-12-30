@@ -788,6 +788,7 @@ a.home-plan__go::after { content: ''; position: absolute; inset: -8px; }
 .bd-alloc__txt b { color: var(--hero-ink, #fff); font-weight: var(--fw-semibold); }
 .bd-alloc.is-over .bd-alloc__txt { color: var(--danger-ink); }
 .bd-presets { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.bd-preset-desc { margin: var(--sp-2) 0 0; line-height: 1.45; }
 .bd-pct { margin-left: 6px; font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--ink-3); }
 .bd-cad { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: var(--r-pill); background: var(--surface-2); font-size: 11px; font-weight: var(--fw-medium); color: var(--ink-2); }
 .bd-cat.is-off .home-cat { opacity: .7; }

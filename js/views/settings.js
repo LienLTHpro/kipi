@@ -151,7 +151,7 @@ export function render(root, ctx) {
         <h2 class="section-title">Dữ liệu</h2>
         <div class="card card--flush set-group">
           ${demoOn ? row({ act: 'exit-demo', ic: '🧪', iconBg: 'accent-50', title: 'Thoát dữ liệu mẫu', sub: 'Quay lại dữ liệu thật của bạn', chevron: false }) : ''}
-          ${row({ act: 'paycycle', ic: '🗓️', iconBg: 'b3-50', title: 'Tháng chi tiêu', sub: (pcm.mode === 'auto' ? 'Tự động: ' : '') + (pd ? `${pcm.mode === 'auto' ? 'theo' : 'Theo'} ngày nhận lương (ngày ${pd})${kyNow && pcm.mode !== 'auto' ? ` · ${esc(kyNow.label.replace('Kỳ lương ', 'kỳ '))}` : ''}` : `${pcm.mode === 'auto' ? 'từ' : 'Theo tháng dương lịch, từ'} mùng 1${pcm.mode === 'calendar' && mp && mp.day > 1 ? ` · lương về ngày ${mp.day}` : ''}`) })}
+          ${row({ act: 'paycycle', ic: '🗓️', iconBg: 'b3-50', title: 'Tháng chi tiêu', sub: (pcm.mode === 'auto' ? 'Tự động: ' : '') + (pd ? `${pcm.mode === 'auto' ? 'theo' : 'Theo'} ngày nhận lương (ngày ${pd})${kyNow && pcm.mode !== 'auto' ? ` · ${esc(kyNow.label.replace('Tháng chi tiêu ', 'tháng '))}` : ''}` : `${pcm.mode === 'auto' ? 'từ' : 'Theo tháng dương lịch, từ'} mùng 1${pcm.mode === 'calendar' && mp && mp.day > 1 ? ` · lương về ngày ${mp.day}` : ''}`) })}
           ${row({ act: 'track', ic: '🌱', iconBg: 'b1-50', title: 'Bắt đầu theo dõi chính thức', sub: tf ? `Từ ${dmy(tf)}${nTrial ? ` · ${nTrial} khoản chạy thử ${s.includeTrial ? 'đang tính vào thói quen' : 'không tính vào thói quen'}` : ''}` : 'Chưa đặt · mọi dữ liệu đều dùng để học thói quen' })}
           ${row({ act: 'export', ic: icon('download', 20), iconBg: 'b2-50', title: 'Sao lưu', sub: lastBackup ? `Lần gần nhất ${lastBackup}` : 'Tải về file dữ liệu (.json)', chevron: false })}
           ${row({ act: 'import', ic: icon('upload', 20), iconBg: 'b7-50', title: 'Khôi phục', sub: 'Mở file sao lưu đã tải trước đó', chevron: false })}
@@ -326,8 +326,8 @@ export function render(root, ctx) {
       intro: 'Ngân sách tháng, mức mỗi ngày, ngân sách theo khoản và báo cáo "Tháng" đều tính theo cách bạn chọn ở đây.',
       options: [
         { id: 'auto', name: 'Tự động',
-          desc: ok ? `Theo ngày nhận lương (ngày ${mp.day}), kỳ hiện tại ${ky.label.replace('Kỳ lương ', '')}. Đổi hoặc xoá lương, Kipi tự tính lại.` : 'Từ mùng 1. Khi bạn thêm lương có ngày nhận cố định, Kipi tự chuyển sang tính từ ngày nhận lương.' },
-        { id: 'payday', name: ok ? `Từ ngày nhận lương (ngày ${mp.day})` : 'Từ ngày nhận lương', desc: ok ? `Ví dụ kỳ ${ky.label.replace('Kỳ lương ', '')}. Ngày lương rơi vào cuối tuần, ngày lễ vẫn tính theo ngày đã khai.` : 'Chưa có lương ngày cố định' },
+          desc: ok ? `Theo ngày nhận lương (ngày ${mp.day}), tháng hiện tại ${ky.label.replace('Tháng chi tiêu ', '')}. Đổi hoặc xoá lương, Kipi tự tính lại.` : 'Từ mùng 1. Khi bạn thêm lương có ngày nhận cố định, Kipi tự chuyển sang tính từ ngày nhận lương.' },
+        { id: 'payday', name: ok ? `Từ ngày nhận lương (ngày ${mp.day})` : 'Từ ngày nhận lương', desc: ok ? `Ví dụ tháng ${ky.label.replace('Tháng chi tiêu ', '')}. Ngày lương rơi vào cuối tuần, ngày lễ vẫn tính theo ngày đã khai.` : 'Chưa có lương ngày cố định' },
         { id: 'calendar', name: 'Theo tháng dương lịch', desc: 'Từ ngày 1 tới cuối tháng' },
       ],
       value: cur.mode,
@@ -344,7 +344,7 @@ export function render(root, ctx) {
     const def = s.trackFrom || store.todayStr(new Date(now.getFullYear(), now.getMonth() + 1, 1));
     let incl = !!s.includeTrial;
     const sh = ui.sheet({ title: 'Bắt đầu theo dõi chính thức', content: `<form class="set-track" novalidate>
-      <p class="hint set-pick__intro">Dữ liệu trước ngày này là <b>chạy thử</b>: vẫn lưu, vẫn có trong lịch sử và ngân sách kỳ đó, nhưng không dùng để học thói quen, gợi ý hạn mức và chuỗi ngày.</p>
+      <p class="hint set-pick__intro">Dữ liệu trước ngày này là <b>chạy thử</b>: vẫn lưu, vẫn có trong lịch sử và ngân sách tháng đó, nhưng không dùng để tìm hiểu thói quen chi tiêu, gợi ý hạn mức và chuỗi ngày.</p>
       <div class="field"><label for="set-tf">Từ ngày</label><input id="set-tf" class="input" type="date" value="${esc(def)}"></div>
       <div class="row set-row set-track__sw"><span class="row__main"><span class="row__title">Tính cả dữ liệu chạy thử</span><span class="row__sub">Bật nếu muốn Kipi học cả các khoản trước ngày này</span></span>${switchHTML('incl', incl, 'Tính cả dữ liệu chạy thử')}</div>
       <div class="sheet__actions"><button type="submit" class="btn btn--primary btn--block">Lưu</button>

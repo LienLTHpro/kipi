@@ -11,9 +11,9 @@ import {
   flexOf, FLEX_ENVELOPES, FLEX_PRESETS, DEFAULT_FLEX_PRESET, envelopeOfCategory,
 } from './data/presets.js';
 import * as SCH from './schedule.js';
-import { moneyShort } from './format.js';
+import { moneyShort, moneyText } from './format.js';
 import { forecast12 as forecast12A, homeTip as homeTipA, categoryBaseline as categoryBaselineA, emergencyMonths as emergencyMonthsA, goalProgress as goalProgressA,
-  tierOf as tierOfA, tierInfo as tierInfoA, praiseLines as praiseLinesA, pickPraise as pickPraiseA, streaksOf as streaksOfA, streakBadges as streakBadgesA, topRates as topRatesA } from './analysis.js';
+  tierOf as tierOfA, tierInfo as tierInfoA, praiseLines as praiseLinesA, pickPraise as pickPraiseA, streaksOf as streaksOfA, streakBadges as streakBadgesA, topRates as topRatesA, bestRow as bestRowA } from './analysis.js';
 import { PRAISE_TIERS, COPY as PRAISE_COPY, fill as fillCopy } from './data/praise.js';
 
 // Tên app đổi Jingle → Kipi (2.3) nhưng GIỮ NGUYÊN mọi khóa 'jingle:*' (localStorage, sự kiện, UID lịch, trường app trong file sao lưu):
@@ -332,15 +332,22 @@ function migrateEnvelopes2(st) {
  * 2.11.0 (chị Li vẫn thấy "Ăn ngoài" sau 2.10.1): chạy MỖI lần nạp, không đánh dấu một lần. Bản cũ còn trong bộ nhớ đệm có thể ghi đè
  * lại sổ sau khi envelopes-2 đã chạy, nên tên mặc định cũ còn sót thì đổi tiếp. Tên người dùng tự đặt qua Hạng mục (meta.catNamed) giữ nguyên.
  */
+/** 2.12.0 (COPY_APPROVED §Tên khoản): tên khoản mặc định cũ → tên mới; chỉ đổi tên hiển thị, giữ id. */
+const ENV_NAME_FIX = {
+  ...Object.fromEntries(Object.entries(ENV2_RENAME).map(([id, [from, to]]) => [id, [[from], to]])),
+  'di-cho': [['Đi chợ & nấu ở nhà'], 'Đi chợ, siêu thị'],
+  'giai-tri': [['Đi chơi & giải trí'], 'Đi chơi, giải trí'],
+  'hieu-hi': [['Hiếu hỉ, biếu'], 'Hiếu hỉ, biếu tặng'],
+};
 function normalizeEnvNames(st) {
   const named = isObj(st.meta.catNamed) ? st.meta.catNamed : {};
-  for (const [id, [from, to]] of Object.entries(ENV2_RENAME)) {
+  for (const [id, [froms, to]] of Object.entries(ENV_NAME_FIX)) {
     if (named[id]) continue;
     const c = st.categories.find((x) => x.id === id);
-    if (c && c.name === from) c.name = to;
+    if (c && froms.includes(c.name)) c.name = to;
     for (const b of st.budgets) {
       const only = b.refId === id || (Array.isArray(b.categoryIds) && b.categoryIds.length === 1 && b.categoryIds[0] === id);
-      if (b.scope === 'category' && only && b.name === from) b.name = to;
+      if (b.scope === 'category' && only && froms.includes(b.name)) b.name = to;
     }
   }
   return st;
@@ -1647,7 +1654,7 @@ export function incomeSummary({ now = new Date(), months = 12 } = {}) {
   }
   const extraMonths = [...mset].sort((a, b) => a - b);
   const inner = [extraMonths.map((m) => `T${m}`).join(', '), variableMonthly.map((v) => `${v.label} ~${moneyShort(v.avg)}/tháng`).join(', ')].filter(Boolean).join('; ');
-  let text = `Thu nhập nền ~${moneyShort(base)}/tháng`;
+  let text = `Thu nhập hằng tháng ~${moneyShort(base)}`;
   if (extrasYear > 0) text += ` · Thưởng & thu khác dự kiến ${moneyShort(extrasYear)}/năm${inner ? ` (${inner})` : ''}`;
   if (extrasUnsure > 0) text += ` · chưa tính ${moneyShort(extrasUnsure)} chưa chắc`;
   return { base, extrasYear: Math.round(extrasYear), extrasCertain: Math.round(extrasCertain), extrasUnsure: Math.round(extrasUnsure), extraMonths, variableMonthly, text };
@@ -2491,7 +2498,7 @@ export function setPayCycle(mode) {
 const dmShort = (d) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
 /**
  * Kỳ chi tiêu có khóa ym ('YYYY-MM' = tháng chứa ngày bắt đầu kỳ). Lịch dương: 1 → cuối tháng. Theo lương ngày P: P/ym → (P/ym+1) − 1.
- * → { ym, from, to, days, payday (0 | P), label: 'Kỳ lương 5/1–4/2' | 'Tháng 1/2027' }
+ * → { ym, from, to, days, payday (0 | P), label: 'Tháng chi tiêu 5/1–4/2' | 'Tháng 1/2027' }
  */
 export function budgetPeriod(ym, { payday } = {}) {
   ym = ym || todayStr().slice(0, 7);
@@ -2502,7 +2509,7 @@ export function budgetPeriod(ym, { payday } = {}) {
     return { ym, from: ym + '-01', to, days: dim(y, m - 1), payday: 0, label: `Tháng ${m}/${y}` };
   }
   const from = ymdOf(y, m - 1, P), to = addDays(ymdOf(y, m, P), -1);
-  return { ym, from, to, days: dayDiff(from, to) + 1, payday: P, label: `Kỳ lương ${dmShort(from)}–${dmShort(to)}` };
+  return { ym, from, to, days: dayDiff(from, to) + 1, payday: P, label: `Tháng chi tiêu ${dmShort(from)}–${dmShort(to)}` };
 }
 /** Khóa kỳ chứa ngày d ('YYYY-MM-DD'). */
 export function periodKeyOf(d = todayStr(), { payday } = {}) {
@@ -2837,7 +2844,7 @@ export function categoryPlan(ym, { now = new Date(), plan } = {}) {
 const CAD_RANK = { day: 0, week: 1, month: 2 };
 const ALERT_RANK = { pace: 1, 70: 2, 90: 3, over: 4 };
 const ENV_LABEL = { 'an-uong': 'Tiền ăn uống', cafe: 'Tiền cafe', 'di-cho': 'Tiền đi chợ', 'di-lai': 'Tiền đi lại' };
-const OVER_ALT = { 'an-uong': 'mấy ngày tới nấu ở nhà nhé', cafe: 'mấy hôm tới pha ở nhà nhé', 'di-cho': 'tận dụng đồ còn trong tủ lạnh nhé' };
+const OVER_ALT = { 'an-uong': 'Mấy ngày tới mình nấu cơm nhà nhé.', cafe: 'Mấy hôm tới pha cà phê ở nhà nhé.', 'di-cho': 'Tận dụng đồ còn trong tủ lạnh trước khi mua thêm nhé.' };
 /** Mẩu chi linh hoạt theo khoản trong [from, to] (+ khoản đang ghi `extra` nếu có). */
 function envShares(from, to, extra) {
   const list = flexShares(from, to);
@@ -2922,18 +2929,20 @@ export function envelopes(now = new Date(), { extra = null, plan, rows } = {}) {
     return row;
   });
   // câu cảnh báo (cần số của khoản khác, vd đi chợ còn bao nhiêu)
-  const unitOf = (r) => (r.cadence === 'month' ? (plan.payday ? 'kỳ này' : 'tháng này') : 'tuần này');
+  const unitOf = (r) => (r.cadence === 'month' ? 'tháng này' : 'tuần này');
   const leftOf = (r) => (r.cadence === 'month' ? r.month.left : r.week.left);
   for (const r of out) {
     if (!r.alert) continue;
     const a = r.alert, tpl = FLEX_ENVELOPES.find((e) => e.id === r.id);
     const label = ENV_LABEL[r.id] || r.name;
-    const ms = (v) => moneyShort(Math.max(0, Math.round(v)));
+    // câu cảnh báo là câu văn: số tiền viết "2,4 triệu", "850 nghìn" (COPY_APPROVED)
+    const ms = (v) => moneyText(Math.max(0, Math.round(v)));
+    const alt = tpl?.alt ? ` ${tpl.alt}` : '';
     let tail = '';
-    if (r.id === 'an-uong') { const cho = out.find((x) => x.id === 'di-cho'); if (cho && leftOf(cho) > 0) tail = ` (đi chợ ${unitOf(cho).replace(' này', '')} còn ${ms(leftOf(cho))})`; }
-    if (a.level === 'over') a.text = `${label} ${unitOf(r)} đã vượt ${ms(a.over)} — ${OVER_ALT[r.id] || 'chuyển từ khoản khác hoặc tạm dừng khoản này'}${tail}`;
-    else if (a.level === 'pace') a.text = `${label} đang tiêu nhanh: theo đà này ${unitOf(r)} vượt ~${ms(a.proj)}${tpl?.alt ? ` — ${tpl.alt}` : ''}${tail}`;
-    else a.text = `${label} ${unitOf(r)} còn ${ms(a.left)} cho ${a.daysLeft} ngày${tpl?.alt ? ` — ${tpl.alt}` : ''}${tail}`;
+    if (r.id === 'an-uong') { const cho = out.find((x) => x.id === 'di-cho'); if (cho && leftOf(cho) > 0) tail = ` Tiền đi chợ ${unitOf(cho)} vẫn còn ${ms(leftOf(cho))}.`; }
+    if (a.level === 'over') a.text = `${label} ${unitOf(r)} đã vượt ${ms(a.over)}. ${OVER_ALT[r.id] || 'Nhà mình chuyển bớt từ khoản khác sang, hoặc tạm dừng khoản này.'}${tail}`;
+    else if (a.level === 'pace') a.text = `${label} đang chi nhanh hơn dự tính, cứ đà này ${unitOf(r)} sẽ vượt khoảng ${ms(a.proj)}.${alt}${tail}`;
+    else a.text = `${label} ${unitOf(r)} chỉ còn ${ms(a.left)} cho ${a.daysLeft} ngày.${alt}${tail}`;
   }
   const named = out.filter((r) => r.categoryId !== 'khac').reduce((s, r) => s + r.baseBudget, 0);
   const userSum = out.filter((r) => r.source === 'user').reduce((s, r) => s + r.baseBudget, 0);
@@ -3396,7 +3405,7 @@ export function periodSavings(ym, { now = new Date(), rows: withRows = true } = 
     for (const x of flexShares(start, to)) { const r = rows.find((y) => y.categoryIds.includes(x.categoryId)) || khac; if (r) r.spent += x.amount; }
     out.rows = rows.map((r) => ({ id: r.id, name: r.name, icon: r.icon, budget: r.budget, spent: Math.round(r.spent), diff: r.budget - Math.round(r.spent) }))
       .filter((r) => r.budget > 0 || r.spent > 0);
-    out.best = out.rows.filter((r) => r.id !== 'khac' && r.budget > 0 && r.spent > 0 && r.diff >= 50000).sort((a, b) => b.diff - a.diff)[0] || null;
+    out.best = bestRowA(out.rows);   // chi ít hơn hạn mức từ 10% trở lên ({khoan_tot})
     out.overs = out.rows.filter((r) => r.diff <= -10000).sort((a, b) => a.diff - b.diff).slice(0, 3).map((r) => ({ ...r, over: -r.diff }));
   }
   return out;
@@ -3493,7 +3502,7 @@ export function savingsForecast(now = new Date()) {
   const surplus = Math.round(proj / 100000) * 100000;
   if (!(surplus > 0)) return null;
   const tier = tierOfA(surplus);
-  return { ym, surplus, tier, info: tierInfoA(tier), dismissed: !!celebrateMeta().nudgeOff?.[ym] };
+  return { ym, surplus, tier, info: tierInfoA(tier), daysLeft: left, dismissed: !!celebrateMeta().nudgeOff?.[ym] };
 }
 /** Ẩn dòng động lực trên Trang chủ tới hết kỳ ym. */
 export function dismissSavingsNudge(ym) {
@@ -3510,25 +3519,28 @@ export function surplusTargets(amount, { now = new Date(), market = null } = {})
   const v = Math.max(0, Math.round(Number(amount) || 0));
   let emergencyOk = false;
   const eg = goals({ status: 'active' }).find((g) => g.type === 'quy-du-phong' && Number(g.targetAmount) > 0);
+  let em = null; try { em = emergencyMonthsA({ store, now }); } catch { em = null; }
+  const emVars = (m) => ({ months: String(Math.round(m * 10) / 10).replace('.', ','), target: em.target, amount: moneyText(em.monthlyEssential * em.target) });
   if (eg) {
     const need = Math.round(Number(eg.targetAmount) - goalSaved(eg.id));
-    if (need > 0) items.push({ key: 'emergency', icon: '🛟', title: fillCopy(T.emergencyGoalTitle, { name: eg.title || T.emergencyTitle }), text: fillCopy(T.emergencyGoalText, { need: moneyShort(need) }), goalId: eg.id, amount: Math.min(v, need) || v });
-    else emergencyOk = true;
-  } else {
-    let em = null; try { em = emergencyMonthsA({ store, now }); } catch { em = null; }
-    if (em && em.months < em.target) {
-      const vars = { months: String(Math.round(em.months * 10) / 10).replace('.', ','), target: em.target, amount: moneyShort(em.monthlyEssential * em.target) };
-      items.push({ key: 'emergency', icon: '🛟', title: T.emergencyTitle, text: fillCopy(em.months < 0.1 ? T.emergencyNone : T.emergencySome, vars), href: '#/goals?new=1&type=quy-du-phong' });
-    } else if (em) emergencyOk = true;
-  }
+    if (need > 0) {
+      const saved = goalSaved(eg.id);
+      const text = em && em.monthlyEssential > 0 && em.target ? fillCopy(T.emergencySome, emVars(saved / em.monthlyEssential))
+        : fillCopy(T.goalText, { pct: Math.round((saved / Number(eg.targetAmount)) * 100) });
+      items.push({ key: 'emergency', icon: '🛟', title: T.emergencySomeTitle, text, goalId: eg.id, amount: Math.min(v, need) || v });
+    } else emergencyOk = true;
+  } else if (em && em.months < em.target) {
+    const none = em.months < 0.1;
+    items.push({ key: 'emergency', icon: '🛟', title: none ? T.emergencyNoneTitle : T.emergencySomeTitle, text: fillCopy(none ? T.emergencyNone : T.emergencySome, emVars(em.months)), href: '#/goals?new=1&type=quy-du-phong' });
+  } else if (em) emergencyOk = true;
   let gp = []; try { gp = goalProgressA({ store, now }); } catch { gp = []; }
   for (const p of gp.filter((x) => x.goal.type !== 'quy-du-phong' && x.saved < Number(x.goal.targetAmount)).slice(0, 2)) {
     const g = p.goal, need = Math.round(Number(g.targetAmount) - p.saved);
     items.push({ key: 'goal', icon: g.icon || '🎯', title: fillCopy(T.goalTitle, { name: g.title || '' }),
-      text: fillCopy(T.goalText, { pct: Math.round(p.pct * 100) }) + (p.needMonthly ? fillCopy(T.goalNeed, { need: moneyShort(p.needMonthly) }) : ''), goalId: g.id, amount: Math.min(v, need) || v });
+      text: fillCopy(T.goalText, { pct: Math.round(p.pct * 100) }) + (p.needMonthly ? fillCopy(T.goalNeed, { need: moneyText(p.needMonthly) }) : ''), goalId: g.id, amount: Math.min(v, need) || v });
   }
   const rates = topRatesA(market, 3);
-  if (rates.length) items.push({ key: 'rates', icon: '🏦', title: T.ratesTitle, text: T.ratesText, rates: [...rates], source: rates.source, asOf: rates.asOf });
+  if (rates.length) items.push({ key: 'rates', icon: '🏦', title: T.ratesTitle, text: T.ratesText, rates: [...rates], source: rates.source, asOf: rates.asOf, href: '#/market' });
   else items.push({ key: 'rates', icon: '🏦', title: T.ratesEmptyTitle, text: T.ratesEmpty, empty: true });
   if (v >= 5e6 && emergencyOk) items.push({ key: 'long', icon: '📚', title: T.longTitle, text: T.longText });
   return { items, disclaimer: T.disclaimer };
