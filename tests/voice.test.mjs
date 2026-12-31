@@ -14,7 +14,9 @@ class FakeRec {
   constructor() { this.started = false; made.push(this); }
   start() {
     if (micBusy > 0 && FakeRec.strict) { const e = new Error('already started'); e.name = 'InvalidStateError'; throw e; }
-    micBusy++; this.started = true; setTimeout(() => this.onstart?.(), 5);
+    micBusy++; this.started = true;
+    if (FakeRec.silentOnce) { FakeRec.silentOnce = false; return; } // iOS nuốt lần mở: không lỗi, không onstart
+    setTimeout(() => this.onstart?.(), 5);
   }
   stop() { setTimeout(() => this._end(), 40); }
   abort() { setTimeout(() => { this.onerror?.({ error: 'aborted' }); this._end(); }, 60); }
@@ -111,6 +113,86 @@ await check('onEnd gọi đúng 1 lần dù trình duyệt không gọi onend; c
   await sleep(1400);
   assert.deepEqual(ends, ['Liên mua thuốc 260.000']);
   V.abortAll(); await sleep(120);
+});
+
+console.log('2.13.0: nói liên tiếp, độ trễ, im lặng giữa các khoản');
+await check('không có phiên cũ: start() gọi ngay trong lượt chạm (0ms chờ)', async () => {
+  const n = made.length;
+  V.listen({});
+  assert.equal(made.length, n + 1, 'tạo instance đồng bộ');
+  assert.equal(made.at(-1).started, true, 'start() đã gọi đồng bộ');
+  assert.equal(V.lastTimings().wait, 0); assert.ok(V.lastTimings().start <= 2, JSON.stringify(V.lastTimings()));
+  await sleep(20); assert.ok(V.lastTimings().open != null);
+  V.abortAll(); await sleep(400);
+});
+await check('Safari không gọi onend sau stop(): ≤ 0,75 giây đã chốt chữ, ≤ 1,1 giây đã trả mic → lần bấm sau mở ngay', async () => {
+  const ends = [];
+  const h = V.listen({ onEnd: (t) => ends.push(t) });
+  await sleep(20);
+  const r = made.at(-1); r.stop = () => {};
+  r.emit([['ăn tối 380 nghìn', true]]);
+  h.stop();
+  await sleep(750);
+  assert.deepEqual(ends, ['ăn tối 380 nghìn']);
+  await sleep(350);
+  assert.equal(V.isBusy(), false, 'đã trả mic');
+  const n = made.length;
+  V.listen({});
+  assert.equal(made.length, n + 1); assert.equal(V.lastTimings().wait, 0);
+  V.abortAll(); await sleep(400);
+});
+await check('SILENCE_MS = 2,8 giây; im lặng ngắn giữa các khoản không chốt sớm', async () => {
+  assert.equal(V.SILENCE_MS, 2800);
+  const ends = [];
+  V.listen({ onEnd: (t) => ends.push(t), silenceMs: 400 });
+  await sleep(20);
+  const r = made.at(-1);
+  r.emit([['ăn tối 380 nghìn', true]]);
+  await sleep(250);                       // nghỉ 0,25 giây rồi nói tiếp
+  r.emit([['ăn tối 380 nghìn', true], ['mua quà 310 nghìn', true]]);
+  await sleep(250);
+  assert.deepEqual(ends, [], 'chưa chốt khi còn nói');
+  await sleep(450);
+  assert.deepEqual(ends, ['ăn tối 380 nghìn mua quà 310 nghìn']);
+  V.abortAll(); await sleep(400);
+});
+await check('Safari tự dừng phiên giữa chừng khi còn đang nói → tự mở tiếp, nối chữ (không phải bấm lại)', async () => {
+  const ends = [], parts = [];
+  V.listen({ onEnd: (t) => ends.push(t), onPartial: (t) => parts.push(t) });
+  await sleep(20);
+  const r1 = made.at(-1);
+  r1.emit([['ăn tối 380 nghìn', true]]);
+  r1._end();                              // trình duyệt tự kết thúc
+  await sleep(30);
+  const r2 = made.at(-1);
+  assert.notEqual(r1, r2, 'đã mở phiên mới'); assert.equal(r2.started, true);
+  r2.emit([['mua quà 310 nghìn', true]]);
+  assert.equal(parts.at(-1), 'ăn tối 380 nghìn mua quà 310 nghìn');
+  assert.deepEqual(ends, []);
+  V.abortAll(); await sleep(400);
+});
+await check('nút "Xong" (stop) chốt ngay cả chữ của phiên tự mở tiếp', async () => {
+  const ends = [];
+  const h = V.listen({ onEnd: (t) => ends.push(t) });
+  await sleep(20);
+  made.at(-1).emit([['ăn tối 380 nghìn', true]]);
+  made.at(-1)._end();
+  await sleep(30);
+  made.at(-1).emit([['nạp shopeepay 272 nghìn', true]]);
+  h.stop();
+  await sleep(120);
+  assert.deepEqual(ends, ['ăn tối 380 nghìn nạp shopeepay 272 nghìn']);
+  await sleep(400);
+});
+await check('iOS nuốt lần mở (không lỗi, không onstart) → sau 1,6 giây tự mở lại và nghe được', async () => {
+  const states = [];
+  FakeRec.silentOnce = true;
+  V.listen({ onState: (s) => states.push(s) });
+  await sleep(1000);
+  assert.ok(!states.includes('listening'));
+  await sleep(1000);
+  assert.ok(states.includes('listening'), states.join(','));
+  V.abortAll(); await sleep(400);
 });
 
 console.log('Ghi chú không chứa số tiền');

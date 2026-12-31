@@ -241,5 +241,22 @@ check('giao dịch Ăn uống lưu tag with; đổi sang hạng mục khác thì
   assert.equal('with' in store.transaction(v.id), false);
 });
 
+check('tháng đầu dùng giữa chừng (từ 20/11): khoản nhịp Tháng vượt hạn mức đã thu nhỏ → KHÔNG cảnh báo; khoản nhịp Ngày vẫn cảnh báo; tháng sau cảnh báo lại', () => {
+  flex15();
+  store.saveSettings({ budgetStart: '2026-11-20' });
+  add('mua-sam', 900000, 21);   // Mua sắm (nhịp Tháng) 1,2tr × 11/30 ≈ 440k → "vượt" chỉ vì tháng bị thu nhỏ
+  add('an-uong', 900000, 23);   // Ăn uống (nhịp Ngày) vượt thật
+  const e = store.envelopes(nov(23));
+  const ms = e.rows.find((r) => r.id === 'mua-sam');
+  assert.equal(ms.cadence, 'month'); assert.ok(ms.month.left < 0, 'mua sắm vượt hạn mức đã thu nhỏ');
+  assert.equal(ms.alert, null);
+  assert.ok(e.rows.find((r) => r.id === 'an-uong').alert, 'khoản nhịp Ngày vẫn có cảnh báo');
+  assert.ok(!store.envelopeAlerts(nov(23)).some((a) => a.id === 'mua-sam'));
+  // tháng đủ ngày: khoản nhịp Tháng vượt thì cảnh báo như cũ
+  add('mua-sam', 1.5e6, 2);
+  store.saveSettings({ budgetStart: '2026-10-01' });
+  assert.equal(store.envelopes(nov(23)).rows.find((r) => r.id === 'mua-sam').alert?.level, 'over');
+});
+
 console.log(`\nenvelopes: ${pass} đạt, ${fail} lỗi`);
 if (fail) process.exit(1);

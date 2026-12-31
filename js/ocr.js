@@ -57,8 +57,64 @@ async function getWorker() {
   return workerPromise;
 }
 
-/** Tiền xử lý: thu nhỏ cạnh dài về ~1600px, chuyển xám, tăng tương phản nhẹ. Trả canvas. */
-async function preprocess(file, maxSide = 1600) {
+/**
+ * Làm sạch điểm ảnh RGBA tại chỗ (hàm thuần, test được trong Node):
+ *  - Nét khoanh/gạch màu đỏ, cam (người dùng vẽ lên ảnh chụp màn hình) → tô bằng màu nền, nới rộng 1 điểm ảnh để
+ *    không còn viền mờ cắt ngang chữ (2.13.0: ảnh TPBank khoanh đỏ trước đây chỉ đọc được 1 khoản).
+ *  - Chuyển xám theo độ sáng cảm nhận, giãn tương phản 2%–98%, tăng tương phản nhẹ; nền tối (dark mode) → đảo màu.
+ * Trả { red: số điểm ảnh đỏ đã lọc, invert }.
+ */
+export function cleanPixels(d, w, h) {
+  const n = w * h;
+  const y = new Uint8Array(n);
+  const red = new Uint8Array(n);
+  let redCount = 0;
+  for (let i = 0, p = 0; p < n; i += 4, p++) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    y[p] = (r * 299 + g * 587 + b * 114) / 1000 | 0;
+    // đỏ/cam bão hoà: R trội hẳn so với G và B (chữ trắng/đen/xám không bao giờ như vậy)
+    if (r > 120 && r - g > 60 && r - b > 60) { red[p] = 1; redCount++; }
+  }
+  if (redCount) {
+    // nới vùng đỏ 1 điểm ảnh (viền khử răng cưa của nét vẽ)
+    const grow = new Uint8Array(n);
+    for (let p = 0; p < n; p++) {
+      if (!red[p]) continue;
+      const x = p % w, row = (p - x) / w;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = row + dy;
+        if (xx >= 0 && xx < w && yy >= 0 && yy < h) grow[yy * w + xx] = 1;
+      }
+    }
+    // màu nền = trung vị độ sáng của phần không đỏ
+    const hb = new Uint32Array(256); let cnt = 0;
+    for (let p = 0; p < n; p++) if (!grow[p]) { hb[y[p]]++; cnt++; }
+    let acc = 0, bg = 255;
+    for (let v = 0; v < 256; v++) { acc += hb[v]; if (acc >= cnt / 2) { bg = v; break; } }
+    for (let p = 0; p < n; p++) if (grow[p]) y[p] = bg;
+  }
+  const hist = new Uint32Array(256);
+  let sum = 0;
+  for (let p = 0; p < n; p++) { hist[y[p]]++; sum += y[p]; }
+  let acc = 0, lo = 0, hi = 255;
+  for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= n * 0.02) { lo = i; break; } }
+  acc = 0;
+  for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc >= n * 0.02) { hi = i; break; } }
+  const range = Math.max(1, hi - lo);
+  // Màn hình tối (dark mode ngân hàng, Tin nhắn) → đảo màu để chữ đen trên nền sáng
+  const invert = sum / n < 110;
+  for (let i = 0, p = 0; p < n; i += 4, p++) {
+    let v = ((y[p] - lo) * 255) / range;
+    v = (v - 128) * 1.15 + 128;          // tăng tương phản nhẹ
+    v = v < 0 ? 0 : v > 255 ? 255 : v;
+    if (invert) v = 255 - v;
+    d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+  }
+  return { red: redCount, invert };
+}
+
+/** Tiền xử lý: chiều ngang tối đa 1600px (ảnh chụp màn hình dài giữ đủ cao, tối đa 6000px), lọc nét đỏ, chuyển xám, tăng tương phản. */
+async function preprocess(file, maxW = 1600, maxH = 6000) {
   let src;
   try {
     src = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -72,7 +128,7 @@ async function preprocess(file, maxSide = 1600) {
     });
   }
   const w0 = src.width, h0 = src.height;
-  const scale = Math.min(1, maxSide / Math.max(w0, h0));
+  const scale = Math.min(1, maxW / w0, maxH / h0);
   const w = Math.max(1, Math.round(w0 * scale)), h = Math.max(1, Math.round(h0 * scale));
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
@@ -80,30 +136,8 @@ async function preprocess(file, maxSide = 1600) {
   g.imageSmoothingQuality = 'high';
   g.drawImage(src, 0, 0, w, h);
   src.close?.();
-
   const img = g.getImageData(0, 0, w, h);
-  const d = img.data;
-  // Xám theo độ sáng cảm nhận + tìm ngưỡng 2%–98% để giãn tương phản
-  const hist = new Uint32Array(256);
-  for (let i = 0; i < d.length; i += 4) {
-    const y = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 | 0;
-    d[i] = y; hist[y]++;
-  }
-  const total = w * h; let acc = 0, lo = 0, hi = 255;
-  for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= total * 0.02) { lo = i; break; } }
-  acc = 0;
-  for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc >= total * 0.02) { hi = i; break; } }
-  const range = Math.max(1, hi - lo);
-  // Màn hình tối (dark mode ngân hàng) → đảo màu để chữ đen trên nền sáng
-  let sum = 0; for (let i = 0; i < 256; i++) sum += hist[i] * i;
-  const invert = sum / total < 110;
-  for (let i = 0; i < d.length; i += 4) {
-    let v = ((d[i] - lo) * 255) / range;
-    v = (v - 128) * 1.15 + 128;          // tăng tương phản nhẹ
-    v = v < 0 ? 0 : v > 255 ? 255 : v;
-    if (invert) v = 255 - v;
-    d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
-  }
+  cleanPixels(img.data, w, h);
   g.putImageData(img, 0, 0);
   return canvas;
 }
@@ -239,4 +273,4 @@ export function toSentence(h = {}) {
   return parts.join(' ').replace(/\s+/g, ' ').trim();
 }
 
-export default { recognize, extractHints, toSentence, isReady, terminate, FIRST_RUN_NOTE };
+export default { recognize, extractHints, toSentence, isReady, terminate, cleanPixels, FIRST_RUN_NOTE };

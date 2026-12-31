@@ -2923,7 +2923,10 @@ export function envelopes(now = new Date(), { extra = null, plan, rows } = {}) {
         const minEl = r.cadence === 'month' ? 5 : 2;
         const level = ratio >= 1 ? 'over' : ratio >= 0.9 ? '90' : ratio >= 0.7 ? '70' : elapsed >= minEl && elapsed < win.total && win.spent > 0 && proj > win.budget * 1.05 ? 'pace' : null;
         row.level = level;
-        if (level) row.alert = { key: `${id}:${level}:${win.from}`, level, rank: ALERT_RANK[level], id, text: '', window: r.cadence === 'month' ? 'period' : 'week', over: Math.max(0, win.spent - win.budget), left: win.left, daysLeft: r.cadence === 'month' ? plan.daysLeft : daysLeftW, proj: Math.round(proj - win.budget) };
+        // Tháng đầu dùng giữa chừng: hạn mức khoản nhịp Tháng bị thu nhỏ theo số ngày (VD 9/31) nên một khoản lớn hợp lý cũng "vượt" →
+        // không phát cảnh báo cho khoản nhịp Tháng trong tháng đó (báo động giả). Khoản nhịp Ngày/Tuần vẫn cảnh báo bình thường.
+        const partialMonth = r.cadence === 'month' && plan.start > plan.from;
+        if (level && !partialMonth) row.alert = { key: `${id}:${level}:${win.from}`, level, rank: ALERT_RANK[level], id, text: '', window: r.cadence === 'month' ? 'period' : 'week', over: Math.max(0, win.spent - win.budget), left: win.left, daysLeft: r.cadence === 'month' ? plan.daysLeft : daysLeftW, proj: Math.round(proj - win.budget) };
       }
     }
     return row;
@@ -3166,10 +3169,14 @@ export function payTimeline({ now = new Date() } = {}) {
     const pFrom = pp.from > payDate ? payDate : pp.from;
     const list = outDues(pFrom, pp.to).filter((x) => !x.saving);
     const amount = list.reduce((s, x) => s + x.amount, 0);
+    // Phần góp dần của MỘT tháng cho khoản đóng theo năm/kỳ chưa tới hạn trong tháng này (khoản tới hạn trong tháng đã nằm đủ trong `amount`).
+    // Cùng điều kiện với fixedOfMonth: chỉ khoản đã có hạn trong 12 tháng tới (khoản chưa bắt đầu, đã kết thúc thì không góp).
     let fund = 0;
     for (const r of state.recurrings) {
       if (!isFixedOutRec(r) || SCH.isMonthly(r) || SCH.normalize(r).freq === 'once') continue;
+      if (r.endDate && r.endDate < pFrom) continue;
       if (dueDates(r, pFrom, pp.to).length) continue;
+      if (!dueDates(r, pFrom, addDays(pp.to, 366)).length) continue;
       fund += SCH.perMonth(r, { today: pFrom }) || 0;
     }
     if (amount > 0 || fund > 0) reserve = { date: payDate, name: mp.income.name, amount: Math.round(amount), count: list.length, fund: Math.round(fund), items: list, periodTo: pp.to };

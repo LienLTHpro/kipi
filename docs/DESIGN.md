@@ -294,41 +294,42 @@ Trước → sau, những cặp R3 đánh "không đạt" hoặc "chói": viền
 
 ## 7. Bố cục từng màn
 
-### 7.1 Trang chủ: "Tháng này mình đang thế nào, và ghi nhanh"
+### 7.1 Trang chủ: "Hôm nay mình còn bao nhiêu, và ghi nhanh" (bản gọn 2.13)
 
-Thứ tự khối:
-1. **Đầu trang:** lời chào 18px/500, ngày 13px `ink-3`. Bên phải là icon-btn cài đặt.
-2. **Hero (tối, 2.1):** nền Rừng đêm, nhãn "Hôm nay có thể tiêu" 13px `--hero-ink-2`, **số 34px trắng**, thanh 6px (rãnh `--hero-track`, phần đầy neon), **một dòng** "Đã chi 10,5tr / 32tr · còn 21,5tr" 13px. Chân thẻ: "Thu tháng này +32,1tr" (`--income-ink` sáng). Khi chi hơn dự kiến: `.badge--gold` "Tháng này đã chi hơn dự kiến", **không** dùng nền đỏ.
-3. **Ghi nhanh:** nút mic dạng viên thuốc cao 64px (mic tròn 48px), kèm 3 nút phụ Gõ, Ảnh, Dán là viên viền mảnh cao 44px.
-4. **Các hũ:** dải trượt ngang. Mỗi thẻ 148px chỉ có icon 28px, %, tên, "5,5tr / 12,5tr" và thanh 4px. Dòng "Còn …" chỉ hiện khi vượt ngưỡng.
-5. **Gần đây:** tối đa **4 hàng** (CSS đã giới hạn), kèm link "Xem tất cả".
+Nguyên tắc: màn đầu không cuộn chỉ 5 khối; mỗi khối một ý; trạng thái nói bằng màu và thanh, không bằng câu. Tối đa **một** thông báo trên Trang chủ.
 
-Thu gọn hoặc chuyển đi: % hạn mức ("trên hạn mức 25tr · 34%") nên gộp vào dòng meta. Phần "6 ngày nữa hết tháng" nên bỏ vì đã có ~/ngày.
+Màn đầu (390×844, không cuộn):
+1. **Đầu trang:** lời chào 18px, ngày 12px `ink-3`. Phải: chuông **Gợi ý** (số đếm) · cài đặt.
+2. **Thẻ Hôm nay (hero):** nhãn 13px + "Cách tính ›" · **một số 34px** · thanh 6px · **một dòng** 13px ("Đã tiêu 2tr / 779k hôm nay"). Vượt mức: số và thanh vàng đồng xu (không nền đỏ, không badge lặp nhãn). Tháng đã quá kế hoạch: số = phần quá.
+3. **3 ô** Tuần · Tháng · Để dành: nhãn 12 · số 17 kèm "/mức" 12 (tr/k) · thanh 4. Không dòng phụ ("còn N ngày" nằm trong aria và Báo cáo).
+4. **Một dòng thông báo** (44px, icon · câu ≤ 1 dòng · ›), chọn theo mức quan trọng: sắp thiếu tiền trả cố định > khoản vượt > thu thêm chưa chia > khoản 90% > gợi ý có số > động lực để dành > gợi ý phụ. Chạm hoặc chuông → sheet "Gợi ý" (câu đầy đủ + nút + Ẩn).
+5. **Khu ghi:** viên "Nói khoản chi" (mic) + 3 nút icon tròn 44px Gõ · Ảnh · Dán.
+
+Cuộn xuống:
+- **Theo khoản:** 3–4 khoản quan trọng nhất (có cảnh báo → nhịp Ngày → gần vượt), mỗi khoản **một dòng** 48px: icon · tên · thanh 4px · "còn X"/"vượt X"; chạm mở chi tiết; "Xem tất cả (n)". Câu "mẫu đang dùng / tính từ ngày…" ở sheet Cách tính.
+- **Cần xác nhận** (chỉ khi có việc cần bấm: quá hạn, hôm nay, thu trễ, đáo hạn).
+- **Sắp tới:** một dòng "Lương 5/1: để riêng 35,9tr cho 7 khoản cố định ›" (sheet có phần góp dần, số dư dự kiến) + mỗi mốc một dòng (ngày · tên · số).
+- **Gần đây:** 3 dòng.
+- **Thị trường:** một dòng mảnh không nền ở cuối trang (đây là lối vào duy nhất của màn Thị trường).
+- Thẻ chuỗi ngày chi trong mức → **Báo cáo** (mốc đang chạy).
+
+Thang: chữ 12 · 13 · 15 · 17 · 18 · 34; khoảng cách 4/8 (giữa khối màn đầu 8–12, giữa mục 24); bo góc hero 20 · thẻ 16 · ô/hàng 12 · viên 999.
 
 ```
 ┌──────────────────────────────────┐
-│ Chào buổi sáng, Li          (⚙) │  18px
-│ Thứ 7, 26/12                     │  13px nhạt
-│ ╭██████████████████████████████╮ │  HERO TỐI: --hero-grad (Rừng đêm)
-│ │ Hôm nay có thể tiêu      ✦vàng│ │  13px --hero-ink-2 · ánh vàng 14% góc
-│ │ ~3.581.000đ                  │ │  34px/600 trắng
-│ │ ▓▓▓▓▓▓░░░░░░░░░░░░ (neon)    │ │  6px, rãnh trắng 16%
-│ │ Đã chi 10,5tr / 32tr · còn…  │ │  13px --ink-2 (đã đặt lại)
-│ │ • Thu tháng này  +32.100.000 │ │  --income-ink sáng
-│ ╰██████████████████████████████╯ │
-│ ╰──────────────────────────────╯ │
-│ (🎙) Nhấn để nói khoản chi       │  viên 64px
-│ [⌨ Gõ]   [🖼 Ảnh]   [📋 Dán]     │  viên viền 44px
-│                                  │  28px
-│ Các hũ tháng này      50/30/20 › │  15/600
-│ ┌──────┐┌──────┐┌───            │  dải trượt
-│ │🏠 44%││🎈 39%││🐷              │
-│ │5,5tr ││2,9tr ││               │
-│ └──────┘└──────┘└───            │
-│ Gần đây              Xem tất cả ›│
-│ ┌──────────────────────────────┐ │  4 hàng × 56px
-│ │🛒 Đi chợ            −350.000đ│ │
-│ └──────────────────────────────┘ │
+│ Chào buổi sáng, Liên   (🔔2) (⚙) │
+│ Thứ 6, 01/01                     │
+│ ╭ Hôm nay đã vượt mức  Cách tính›╮│
+│ │ 1.221.000đ                     ││  34px, vàng khi vượt
+│ │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓       ││
+│ │ Đã tiêu 2tr / 779k hôm nay     ││
+│ ╰────────────────────────────────╯│
+│ [Tuần này ][Tháng 5/12–4/1][Để dành]│ 7,9tr/7,4tr · thanh 4
+│ ▌🍜 Ăn uống tuần này đã vượt 1,4tr ›│ 1 dòng thông báo
+│ (🎙 Nói khoản chi      ) (⌨)(🖼)(📋)│
+│ Theo khoản        Xem tất cả (13)›│
+│ 🍜 Ăn uống  ━━━━━━━━  vượt 1,4tr │
+│ ☕ Cafe     ───────     còn 63k  │
 └────────── [tab 60 · FAB 56] ─────┘
 ```
 

@@ -300,3 +300,7 @@ body.has-sheet .toast-wrap { bottom: calc(var(--safe-bottom) + var(--sheet-foot-
 .money-aid__btn:active { background: var(--select-bg); color: var(--select-ink); }
 .cap-amt + .money-aid { justify-content: center; text-align: center; }
 .cap-amt + .money-aid .money-aid__read { flex-basis: 100%; }
+
+/* Báo cáo: chuỗi ngày chi trong mức mỗi ngày (chuyển từ Trang chủ, 2.13) */
+.rp-streak { margin: var(--sp-3) 0 0; padding: var(--sp-3) var(--sp-4); font-size: var(--fs-sm); color: var(--ink-2); }
+.rp-streak b { color: var(--accent-ink); font-weight: var(--fw-semibold); }

@@ -5,6 +5,7 @@ import { money, moneyShort, moneyText, dateLabel, dateVN, escapeHTML } from '../
 import { NECESSITY, MOODS, RELATIONS, ASK_WHO_CATS, LIKELY_RECURRING_CATS, VAGUE_NECESSITY_CATS, FREQS, SPREAD_HINT_CATS } from '../data/presets.js';
 import * as voice from '../voice.js';
 import { fixVoiceNumbers } from '../parser.js';
+import { parseBankText, markDuplicates } from '../bank-text.js';
 
 // Số cần hỏi lại sau khi nghe (508.000 hay 580.000); đặt lại mỗi lần xử lý câu
 let voiceSuggest = [];
@@ -18,7 +19,7 @@ const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); retu
 const nf = new Intl.NumberFormat('vi-VN');
 const digits = (s) => String(s || '').replace(/\D/g, '');
 const ASK_ORDER = ['amount', 'type', 'category'];
-const EXAMPLES = ['Nộp BHYT cho con 700k', 'Ăn phở 45k', 'Đổ xăng 80 nghìn', 'Nhận lương 15 triệu', 'Đi chợ 230k sáng nay'];
+const EXAMPLES = ['Ăn tối 380 nghìn, mua quà 310 nghìn', 'Ăn phở 45k, gửi xe 5k', 'Đổ xăng 80 nghìn', 'Nhận lương 15 triệu', 'Đi chợ 230k sáng nay'];
 
 // ---------- Tải module của team khác (có thể chưa có) ----------
 let parserP = null;
@@ -134,17 +135,17 @@ export function openCapture(ctx, mode = 'voice') {
     box.querySelector('[data-close]')?.addEventListener('click', shell.close);
     box.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => go(b.dataset.mode)));
   }
-  function go(m) {
+  function go(m, { byUser = false } = {}) {
     try { rec?.abort ? rec.abort() : rec?.stop(); } catch { /* bỏ qua */ }
     rec = null;
-    if (m === 'voice') return showListen();
+    if (m === 'voice') return showListen(true, byUser);
     if (m === 'text' || m === 'paste') return showText(m);
     if (m === 'photo' || m === 'camera') return showPhoto(m);
     showListen();
   }
 
   // ---------------- Nghe ----------------
-  function showListen(autoStart = true) {
+  function showListen(autoStart = true, autoByUser = false) {
     if (!voice.isSupported()) {
       showText('text', { note: 'Máy này chưa nghe trực tiếp được — bấm 🎤 trên bàn phím để đọc nhé.' });
       return;
@@ -159,6 +160,7 @@ export function openCapture(ctx, mode = 'voice') {
         <p class="cap-listen__status" data-status aria-live="polite">Chạm mic để bắt đầu nói</p>
         <p class="cap-listen__live" data-live></p>
         <p class="cap-listen__ex" data-ex>VD: “${escapeHTML(ex)}”</p>
+        <button type="button" class="btn btn--primary cap-listen__done" data-done hidden>${ui.icon('check', 18)}<span>Xong</span></button>
       </div>
       ${altRowHTML(ctx, 'voice')}`;
     wire();
@@ -167,13 +169,17 @@ export function openCapture(ctx, mode = 'voice') {
     const status = box.querySelector('[data-status]');
     const live = box.querySelector('[data-live]');
     const exEl = box.querySelector('[data-ex]');
+    const doneBtn = box.querySelector('[data-done]');
     let heard = '';
 
     const setState = (st, msg) => {
       wrap.dataset.state = st;
       if (msg != null) status.textContent = msg;
-      micBtn.setAttribute('aria-label', st === 'listening' ? 'Dừng nghe' : st === 'preparing' ? 'Huỷ' : 'Bắt đầu nghe');
+      micBtn.setAttribute('aria-label', st === 'listening' ? 'Xong, dừng nghe' : st === 'preparing' ? 'Huỷ' : 'Bắt đầu nghe');
+      doneBtn.hidden = !(st === 'listening' && heard);
     };
+    const finishNow = () => { if (wrap.dataset.state !== 'listening') return; rec?.stop(); setState('thinking', 'Để mình hiểu nhé…'); };
+    doneBtn.addEventListener('click', finishNow);
 
     let quiet = false;
     function start(byUser) {
@@ -189,7 +195,13 @@ export function openCapture(ctx, mode = 'voice') {
           if (closed || !wrap.isConnected) return;
           if (st === 'listening' && wrap.dataset.state === 'preparing') setState('listening', 'Mình đang nghe…');
         },
-        onPartial: (t) => { if (closed) return; heard = t; live.textContent = t; exEl.hidden = !!t; },
+        onPartial: (t) => {
+          if (closed) return;
+          heard = t; exEl.hidden = !!t;
+          try { live.textContent = fixVoiceNumbers(t).text; } catch { live.textContent = t; } // hiện số đã sửa ("300 80.000" → 380.000)
+          // 2.13.0: nói được nhiều khoản liền nhau, im lặng ngắn không cắt ngang — có nút Xong để chốt ngay
+          if (t && wrap.dataset.state === 'listening') { doneBtn.hidden = false; status.textContent = 'Nói tiếp khoản khác, hoặc bấm Xong'; }
+        },
         onFinal: (t) => { if (!closed) heard = t || heard; },
         onError: (code, msg) => {
           if (closed) return;
@@ -218,11 +230,11 @@ export function openCapture(ctx, mode = 'voice') {
     }
     micBtn.addEventListener('click', () => {
       const st = wrap.dataset.state;
-      if (st === 'listening') { rec?.stop(); setState('thinking', 'Để mình hiểu nhé…'); }
+      if (st === 'listening') finishNow();
       else if (st === 'preparing') { try { rec?.abort(); } catch { /* bỏ qua */ } rec = null; setState('idle', 'Chạm mic để bắt đầu nói'); }
       else if (st !== 'thinking') start(true);
     });
-    if (autoStart) start(false);
+    if (autoStart) start(autoByUser);
   }
 
   // ---------------- Gõ / Dán ----------------
@@ -323,10 +335,23 @@ export function openCapture(ctx, mode = 'voice') {
     // Giọng nói: sửa số bị bộ nhận dạng đổi sai (3.000.006 → 3.600.000), ghi nhớ số cần hỏi lại (508.000 hay 580.000)
     voiceSuggest = [];
     if (input === 'voice') { text = voice.dedupeRepeats ? voice.dedupeRepeats(voice.tidy(text)) : text; const fx = fixVoiceNumbers(text); text = fx.text; voiceSuggest = fx.suggest; }
+    // 2.13.0: ảnh chụp/dán tin nhắn ngân hàng có thể có NHIỀU giao dịch → màn chọn nhiều khoản
+    if (input === 'photo' || input === 'paste') {
+      let bank = [];
+      try { bank = parseBankText(text, { now: new Date(), ownerNames: ownerNames(store) }); } catch (e) { console.warn('parseBankText', e); }
+      if (bank.length >= 2) {
+        const list = await bankToEntries(store, bank);
+        if (closed) return;
+        const onSaved = (again) => { if (again) go(voice.isSupported() ? 'voice' : 'text', { byUser: true }); else shell.close(); };
+        renderMulti(ctx, box, { list, raw: text, input, onClose: shell.close, onSaved, photo: input === 'photo' ? photoURL : null });
+        return;
+      }
+      if (bank.length === 1 && !bank[0].generic) text = bankSentence(bank[0]);
+    }
     lastText = text; lastInput = input;
     const list = await understand(text, store);
     if (closed) return;
-    const onSaved = (again) => { if (again) go(voice.isSupported() ? 'voice' : 'text'); else shell.close(); };
+    const onSaved = (again) => { if (again) go(voice.isSupported() ? 'voice' : 'text', { byUser: true }); else shell.close(); };
     if (list.length > 1) { renderMulti(ctx, box, { list, raw: text, input, onClose: shell.close, onSaved }); return; }
     const r = list[0];
     // V2 §3.3: lỗ đầu tư không tạo giao dịch; đáo hạn sổ tách gốc/lãi; bán cổ phiếu chưa nói lãi thì hỏi phần lãi
@@ -344,7 +369,8 @@ export function openCapture(ctx, mode = 'voice') {
   }
   function confirmWith(r, capitalBack) {
     const text = lastText, input = lastInput;
-    const onSaved = (again) => { if (again) go(voice.isSupported() ? 'voice' : 'text'); else shell.close(); };
+    // "Lưu & ghi tiếp": mở mic ngay trong lượt chạm (iOS chỉ cho mở mic khi có thao tác chạm)
+    const onSaved = (again) => { if (again) go(voice.isSupported() ? 'voice' : 'text', { byUser: true }); else shell.close(); };
     const { draft, meta } = draftFromParse(store, r, text, input);
     if (capitalBack > 0) meta.capitalBack = capitalBack;
     const missing = new Set(r.missing || []);
@@ -1756,43 +1782,151 @@ function renderGainSplit(ctx, box, { r, onClose, onPick }) {
 }
 
 // ======================================================================
-//  Nhiều khoản trong một câu: xem lại, bỏ tick khoản không muốn, lưu một lần
+//  Tin nhắn / ảnh ngân hàng: nhiều giao dịch
 // ======================================================================
-function renderMulti(ctx, box, { list, raw, input, onClose, onSaved }) {
+/** Tên chủ tài khoản (để bỏ khỏi nội dung chuyển khoản). */
+function ownerNames(store) {
+  const out = [];
+  try { const me = store.self?.(); if (me?.name) out.push(me.name); (me?.aliases || []).forEach((a) => out.push(a)); } catch { /* bỏ qua */ }
+  try { const p = store.profile?.(); if (p?.name) out.push(p.name); } catch { /* bỏ qua */ }
+  return out.filter((n) => String(n).trim().split(/\s+/).length >= 2);
+}
+const dmy = (d) => { const [y, m, dd] = d.split('-'); return `${dd}/${m}/${y}`; };
+/** Một giao dịch ngân hàng → câu cho parser: "30/12/2026 20:41 Chuyển tiền QR -380000đ". */
+function bankSentence(b) {
+  return [b.date ? dmy(b.date) : '', b.time || '', b.note || 'chuyển khoản', `${b.type === 'thu' ? '+' : b.type === 'chi' ? '-' : ''}${b.amount}đ`].filter(Boolean).join(' ');
+}
+/** Giao dịch ngân hàng → khoản cho màn chọn nhiều khoản (hạng mục đoán từ ghi chú; ngày giờ theo tin nhắn). */
+async function bankToEntries(store, bank) {
+  const mod = await loadParser();
+  const opts = parseOpts(store);
+  let txs = [];
+  try {
+    const ds = bank.map((b) => b.date).filter(Boolean).sort();
+    const shift = (d, n) => { const x = new Date(`${d}T00:00:00`); x.setDate(x.getDate() + n); return today(x); };
+    const from = shift(ds[0] || today(), -1), to = shift(ds[ds.length - 1] || today(), 1);
+    txs = store.transactions({ from, to, includeTransfers: true });
+  } catch (e) { console.warn(e); }
+  const marked = markDuplicates(bank, txs, { days: 1, today: today() });
+  return marked.map((b) => {
+    let r = null;
+    if (b.note && mod?.parseEntry) { try { r = mod.parseEntry(b.note, opts); } catch { r = null; } }
+    const sameKind = r && r.type && b.type && (r.type === b.type || (r.type === 'de-danh' && b.type === 'chi'));
+    return {
+      type: sameKind && r.type === 'de-danh' ? 'de-danh' : b.type || r?.type || 'chi',
+      amount: b.amount, date: b.date || today(), time: b.time || null,
+      categoryId: sameKind ? r.categoryId : null,
+      categoryCandidates: sameKind ? r.categoryCandidates || [] : [],
+      note: b.note || '', purpose: null, missing: [], confidence: 0.6,
+      place: sameKind ? r.place : null, tags: [], forWho: sameKind ? r.forWho : null,
+      with: sameKind ? r.with : null,
+      typeStrength: 100,
+      _bank: { dup: b.dup, generic: !!b.generic, total: !!b.total, bank: b.bank, raw: b.raw, text: b.note || '' },
+    };
+  });
+}
+
+// ======================================================================
+//  Nhiều khoản (một câu nói nhiều khoản, hoặc ảnh/tin nhắn có nhiều giao dịch):
+//  tick chọn từng khoản, chạm để sửa nhanh, khoản "có vẻ đã ghi" bỏ tick sẵn, lưu một lần
+// ======================================================================
+function renderMulti(ctx, box, { list, raw, input, onClose, onSaved, photo = null }) {
   const { store, ui } = ctx;
+  const fromBank = list.some((r) => r._bank);
+  const anyTotal = list.some((r) => r._bank?.total);
   const items = list.map((r) => {
-    const { draft, meta } = draftFromParse(store, r, raw, input);
+    const own = r._bank ? r._bank.text : (r.note || '');
+    const { draft, meta } = draftFromParse(store, r, own, input);
+    if (r._bank) { draft.note = r.note || ''; draft.date = r.date; draft.time = r.time || draft.time; draft.amount = r.amount; draft.type = r.type; }
     if (!draft.type) draft.type = 'chi';
     if (draft.type === 'de-danh') draft.categoryId = 'tiet-kiem';
+    const unsure = !draft.categoryId;
     if (!draft.categoryId) draft.categoryId = draft.type === 'thu' ? 'khac-thu' : 'khac-chi';
-    return { draft, meta, on: true };
+    const dup = r._bank?.dup || null;
+    // mặc định tick: trừ khoản có vẻ đã ghi; hoá đơn có dòng Tổng cộng thì chỉ tick dòng tổng
+    const on = !dup && !(anyTotal && !r._bank?.total);
+    return { draft, meta, on, dup, unsure, bank: r._bank || null };
   });
-  function draw() {
-    const n = items.filter((x) => x.on).length;
-    const total = items.filter((x) => x.on).reduce((s, x) => s + (x.draft.type === 'chi' ? Number(x.draft.amount) || 0 : 0), 0);
-    box.innerHTML = `${headHTML(`Mình nghe được ${items.length} khoản`, ctx)}
-      <ul class="list card card--flush cap-multi">${items.map((x, i) => {
-        const c = store.category(x.draft.categoryId);
-        return `<li><button type="button" class="row row--tap" data-i="${i}" role="checkbox" aria-checked="${x.on}">
-          <span class="cap-multi__check${x.on ? ' is-on' : ''}" aria-hidden="true">${x.on ? ui.icon('check', 16) : ''}</span>
+  let open = -1;
+  const kindLabel = (t) => (t === 'thu' ? '+' : t === 'de-danh' ? '→' : '−');
+  const amtClass = (t) => (t === 'thu' ? 'amt-thu' : t === 'de-danh' ? 'amt-save' : 'amt-chi');
+  const whenLabel = (d) => {
+    if (!fromBank) return '';
+    const dl = d.date === today() ? 'Hôm nay' : d.date === yesterday() ? 'Hôm qua' : dmy(d.date).slice(0, 5);
+    return d.time ? `${dl} ${d.time}` : dl;
+  };
+  function catOptions(kind, cur) {
+    const cats = store.categories().filter((c) => !c.hidden && c.kind === (kind === 'de-danh' ? 'chi' : kind));
+    return cats.map((c) => `<option value="${c.id}"${c.id === cur ? ' selected' : ''}>${escapeHTML(`${c.icon || ''} ${c.name}`.trim())}</option>`).join('');
+  }
+  function rowHTML(x, i) {
+    const c = store.category(x.draft.categoryId);
+    const title = x.draft.note || c?.name || 'Khoản';
+    const sub = [whenLabel(x.draft), x.unsure ? 'Chọn hạng mục' : c?.name].filter(Boolean).join(' · ');
+    const editing = open === i;
+    return `<li class="cap-mrow${x.on ? '' : ' is-off'}${editing ? ' is-open' : ''}">
+      <div class="cap-mrow__line">
+        <button type="button" class="cap-mrow__check" data-tick="${i}" role="checkbox" aria-checked="${x.on}" aria-label="Chọn khoản ${escapeHTML(title)}">
+          <span class="cap-multi__check${x.on ? ' is-on' : ''}" aria-hidden="true">${x.on ? ui.icon('check', 16) : ''}</span></button>
+        <button type="button" class="cap-mrow__main" data-edit="${i}" aria-expanded="${editing}">
           <span class="row__icon" aria-hidden="true">${escapeHTML(c?.icon || '•')}</span>
-          <span class="row__main"><span class="row__title">${escapeHTML(x.draft.note || c?.name || 'Khoản')}</span><span class="row__sub">${escapeHTML(c?.name || '')}</span></span>
-          <span class="row__end money ${x.draft.type === 'thu' ? 'amt-thu' : x.draft.type === 'de-danh' ? 'amt-save' : 'amt-chi'}">${x.draft.type === 'thu' ? '+' : x.draft.type === 'de-danh' ? '→' : '−'}${money(x.draft.amount)}</span></button></li>`;
-      }).join('')}</ul>
-      <p class="cap-raw">Bạn ${input === 'voice' ? 'nói' : 'nhập'}: “${escapeHTML(raw.length > 120 ? raw.slice(0, 120) + '…' : raw)}”</p>
-      <div class="cap-actions cap-actions--one">
+          <span class="row__main"><span class="row__title">${escapeHTML(title)}</span>
+            <span class="row__sub${x.unsure ? ' cap-mrow__unsure' : ''}">${escapeHTML(sub)}</span></span>
+          <span class="row__end money ${amtClass(x.draft.type)}">${kindLabel(x.draft.type)}${money(x.draft.amount)}</span>
+        </button>
+      </div>
+      ${x.dup ? `<p class="cap-mrow__dup">Có vẻ đã ghi: “${escapeHTML(x.dup.note || 'khoản cùng số tiền')}” ${escapeHTML(dmy(x.dup.date).slice(0, 5))}</p>` : ''}
+      ${editing ? `<div class="cap-mrow__edit" data-editor="${i}">
+        <div class="segmented cap-mrow__type" role="group" aria-label="Loại khoản">
+          <button type="button" data-k="chi" aria-pressed="${x.draft.type === 'chi'}">Chi</button>
+          <button type="button" data-k="thu" aria-pressed="${x.draft.type === 'thu'}">Thu</button></div>
+        <label class="cap-mrow__f"><span>Số tiền</span><input class="input money" data-e-amt inputmode="numeric" value="${nf.format(Number(x.draft.amount) || 0)}"></label>
+        <label class="cap-mrow__f"><span>Ghi chú</span><input class="input" data-e-note maxlength="120" value="${escapeHTML(x.draft.note || '')}" placeholder="Ghi chú"></label>
+        <label class="cap-mrow__f"><span>Hạng mục</span><select class="input" data-e-cat>${catOptions(x.draft.type, x.unsure ? '' : x.draft.categoryId)}${x.unsure ? '<option value="" selected>Chọn hạng mục…</option>' : ''}</select></label>
+        <button type="button" class="btn btn--soft btn--block" data-e-done>Xong</button>
+      </div>` : ''}
+    </li>`;
+  }
+  function draw() {
+    const sel = items.filter((x) => x.on);
+    const n = sel.length;
+    const total = sel.reduce((s, x) => s + (x.draft.type === 'thu' ? 0 : Number(x.draft.amount) || 0), 0);
+    const dups = items.filter((x) => x.dup).length;
+    const title = fromBank ? `Mình đọc được ${items.length} khoản` : `Mình nghe được ${items.length} khoản`;
+    const hint = dups ? `${dups} khoản có vẻ đã ghi nên mình bỏ chọn sẵn. Chạm vào khoản để sửa.` : 'Chạm vào khoản để sửa.';
+    box.innerHTML = `${headHTML(title, ctx)}
+      <p class="cap-mhint">${escapeHTML(hint)}</p>
+      <ul class="list card card--flush cap-multi">${items.map(rowHTML).join('')}</ul>
+      ${photo ? `<div class="cap-photo cap-photo--thumb"><img src="${photo}" alt="Ảnh đính kèm"></div>` : ''}
+      ${!fromBank ? `<p class="cap-raw">Bạn ${input === 'voice' ? 'nói' : 'nhập'}: “${escapeHTML(raw.length > 120 ? raw.slice(0, 120) + '…' : raw)}”</p>` : ''}
+      <div class="cap-actions${input === 'voice' ? '' : ' cap-actions--one'}">
+        ${input === 'voice' ? `<button class="btn btn--soft" data-again ${n ? '' : 'disabled'}>${ui.icon('mic', 18)}<span>Lưu &amp; nói tiếp</span></button>` : ''}
         <button class="btn btn--primary cap-save" data-save ${n ? '' : 'disabled'}>${ui.icon('check', 20)}<span>Lưu ${n} khoản${total ? ' · ' + moneyShort(total) : ''}</span></button>
       </div>`;
     box.querySelector('[data-close]').addEventListener('click', onClose);
-    box.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => { const x = items[+b.dataset.i]; x.on = !x.on; ui.vibrate(6); draw(); }));
-    box.querySelector('[data-save]').addEventListener('click', () => {
+    box.querySelectorAll('[data-tick]').forEach((b) => b.addEventListener('click', () => { const x = items[+b.dataset.tick]; x.on = !x.on; ui.vibrate(6); draw(); }));
+    box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.edit; open = open === i ? -1 : i; draw(); }));
+    const ed = box.querySelector('[data-editor]');
+    if (ed) {
+      const x = items[+ed.dataset.editor];
+      ed.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => {
+        if (x.draft.type === b.dataset.k) return;
+        x.draft.type = b.dataset.k; x.draft.categoryId = x.draft.type === 'thu' ? 'khac-thu' : 'khac-chi'; x.unsure = true; draw();
+      }));
+      const amtIn = ed.querySelector('[data-e-amt]');
+      attachMoneyInput(amtIn, { tools: false, onChange: (v) => { x.draft.amount = Number(v) || 0; } });
+      ed.querySelector('[data-e-note]').addEventListener('input', (e) => { x.draft.note = e.target.value.trim(); });
+      ed.querySelector('[data-e-cat]').addEventListener('change', (e) => { if (e.target.value) { x.draft.categoryId = e.target.value; x.unsure = false; } });
+      ed.querySelector('[data-e-done]').addEventListener('click', () => { open = -1; if (!(Number(x.draft.amount) > 0)) x.on = false; draw(); });
+    }
+    const doSave = (again) => {
       const saved = [];
-      for (const x of items.filter((y) => y.on)) {
+      for (const x of items.filter((y) => y.on && Number(y.draft.amount) > 0)) {
         const d = x.draft;
         try {
           saved.push(store.addTransaction({
             type: d.type, amount: d.amount, categoryId: d.categoryId, note: d.note, date: d.date, time: d.time, accountId: d.accountId, sourceId: d.accountId,
-            forWho: d.forWho, necessity: d.necessity, place: d.place, tags: d.tags, auto: d.auto, input: input || 'text', raw,
+            forWho: d.forWho, necessity: d.necessity, place: d.place, tags: d.tags, auto: d.auto, input: input || 'text', raw: x.bank?.raw || raw,
             goalId: d.goalId || null, recurringId: d.recurringId || null, spreadMonths: d.type === 'chi' && d.spreadMonths > 1 ? d.spreadMonths : null,
             ...(d.type === 'chi' && d.categoryId === 'an-uong' && d.with ? { with: d.with } : {}),
           }, { guessed: x.meta.guessed }));
@@ -1805,8 +1939,10 @@ function renderMulti(ctx, box, { list, raw, input, onClose, onSaved }) {
         type: 'ok', action: 'Hoàn tác', duration: 4500,
         onAction: () => { if (store.deleteTransactions) store.deleteTransactions(saved.map((t) => t.id)); else saved.forEach((t) => store.deleteTransaction(t.id)); ui.toast('Đã bỏ các khoản vừa ghi'); },
       });
-      onSaved(false);
-    });
+      onSaved(!!again);
+    };
+    box.querySelector('[data-save]').addEventListener('click', () => doSave(false));
+    box.querySelector('[data-again]')?.addEventListener('click', () => doSave(true));
   }
   draw();
 }

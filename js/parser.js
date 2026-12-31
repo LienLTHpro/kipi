@@ -431,7 +431,7 @@ function evalRun(items) {
   return { value: Math.round(value), hasBig, hasCur, hasSmall, foreign, implied };
 }
 
-function extractAmount(ctx) {
+function extractAmount(ctx, all = false) {
   const { R, F } = ctx;
   const text = cur(ctx);
   const toks = [];
@@ -533,6 +533,7 @@ function extractAmount(ctx) {
     if (sign) score += 100;
     cands.push({ s: sign ? first.s - 1 : r.s, e: r.e, ...ev, sign, score });
   }
+  if (all) return cands;
   if (!cands.length) return null;
   let best = cands[0];
   for (const c of cands) if (c.score >= best.score) best = c; // hòa điểm → lấy cụm sau
@@ -1385,7 +1386,9 @@ export function parseEntry(text, opts = {}) {
 export function parseEntries(text, opts = {}) {
   const whole = parseEntry(text, opts);
   const raw = String(text ?? '');
-  const parts = raw.split(/\s*[;\n]\s*|,\s+|\s+(?:và|với cả|với|rồi|thêm|xong)\s+/i).map((x) => x.trim()).filter(Boolean);
+  const parts = raw.split(/\s*[;\n]\s*|,\s+|[.!?]\s+(?=[^\d\s])|\s+(?:và|với cả|với|rồi|thêm|xong|sau đó)\s+/i).map((x) => x.trim()).filter(Boolean)
+    // 2.13.0: trong mỗi phần, nói liền nhiều khoản không ngắt ("ăn tối 380 nghìn mua quà 310 nghìn") → tách theo [mô tả + số tiền]
+    .flatMap((p) => splitByAmounts(p, opts.now || new Date()) || [p]);
   if (parts.length < 2) return [whole];
   const list = parts.map((p) => parseEntry(p, opts));
   if (list.some((e) => e.amount == null)) return [whole];
@@ -1395,6 +1398,51 @@ export function parseEntries(text, opts = {}) {
     if (!e.time && whole.time) e.time = whole.time;
   }
   return list;
+}
+
+// Từ cho thấy các số tiền trong câu liên quan nhau (giá gốc/giá giảm, tổng/phần mình, từ…đến) → không tách thành nhiều khoản
+const NO_SPLIT_RE = /(^|[^\p{L}])(chia|mỗi người|mỗi đứa|mỗi bạn|phần mình|mình trả|tổng|tổng cộng|còn|còn lại|giảm|giảm còn|thối|thối lại|trả lại|từ|đến|tới|cọc|đặt cọc|thay vì|so với|hơn|trong đó|gồm|thì|nhưng|chứ)(?![\p{L}])/iu;
+
+/**
+ * Tìm các cụm số tiền "rõ ràng" (có đơn vị/đ/VND, hoặc số tách nhóm) trong câu, theo cùng cách parseEntry che ngày/giờ/số dư.
+ * Tách câu thành các đoạn [mô tả + số tiền] (hoặc [số tiền + mô tả] nếu câu mở đầu bằng số tiền).
+ * Trả mảng chuỗi (≥ 2 đoạn) hoặc null nếu không tách.
+ */
+export function splitByAmounts(text, now = new Date()) {
+  const R0 = String(text ?? '').normalize('NFC');
+  if (!/\d|triệu|nghìn|ngàn|trăm|trieu|nghin|ngan|tram/i.test(R0)) return null;
+  const keep = STRICT;
+  try {
+    const ctx = makeCtx(R0);
+    STRICT = hasAccents(ctx.R);
+    extractRepeat(ctx); extractTags(ctx); extractMine(ctx);
+    STRICT = hasAccents(ctx.R);
+    extractDate(ctx, now);
+    extractTime(ctx, null);
+    protect(ctx);
+    const cands = (extractAmount(ctx, true) || []).filter((c) => !c.foreign && c.score >= 7).sort((a, b) => a.s - b.s);
+    if (cands.length < 2) return null;
+    const R = ctx.R;
+    const hasWord = (s) => /[a-zà-ỹđ]{2,}/i.test(s.replace(/\b(?:k|đ|d|vnd|vnđ)\b/gi, ''));
+    const amountFirst = !hasWord(R.slice(0, cands[0].s));
+    const segs = [];
+    if (!amountFirst) {
+      let from = 0;
+      cands.forEach((c, i) => {
+        const end = i === cands.length - 1 ? R.length : c.e;
+        segs.push(R.slice(from, end)); from = end;
+      });
+    } else {
+      cands.forEach((c, i) => segs.push(R.slice(i === 0 ? 0 : c.s, i === cands.length - 1 ? R.length : cands[i + 1].s)));
+    }
+    const out = segs.map((x) => x.trim().replace(/^[,.;:\-–]+\s*/, '')).filter(Boolean);
+    if (out.length !== cands.length) return null;
+    // mỗi đoạn phải có mô tả (chữ), giữa các số tiền không có từ cho thấy liên quan nhau
+    if (!out.every((x, i) => hasWord(amountFirst ? x : R.slice(i ? cands[i - 1].e : 0, cands[i].s) || x))) return null;
+    for (let i = 1; i < cands.length; i++) if (NO_SPLIT_RE.test(R.slice(cands[i - 1].e, cands[i].s))) return null;
+    if (amountFirst && NO_SPLIT_RE.test(R.slice(cands[cands.length - 1].e))) return null;
+    return out;
+  } finally { STRICT = keep; }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1407,6 +1455,75 @@ export function parseEntries(text, opts = {}) {
  *  - với số kiểu X0Y.000 (508.000) thì không tự sửa (có thể là thật) mà trả về gợi ý 580.000 để hỏi lại.
  * → { text, fixes: [{ from, to }], suggest: [{ amount, alt }] }
  */
+const VOICE_UNIT = { 'trăm': 100, 'nghìn': 1e3, 'ngàn': 1e3, k: 1e3, 'triệu': 1e6, tr: 1e6, 'tỷ': 1e9, 'tỉ': 1e9 };
+// Số đứng sau các từ này là ngày, giờ, số thứ tự… không phải nửa đầu của số tiền
+const NO_MERGE_BEFORE = /(?:^|[^\p{L}])(ngày|mùng|mồng|hôm|tháng|năm|lúc|thứ|số|lần|phòng|tầng|bàn|lớp|kỳ|kì|đợt|quý|tuần|giờ|phút|tuổi|size|x|top|mã|cốc|ly|cái|chiếc|hộp|gói|người|suất|vé)\s*$/iu;
+const fmtDots = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const digitsOf = (n) => String(Math.round(n)).length;
+
+/**
+ * Gộp các cụm số liền nhau do iOS tách nhóm khi đọc số tiền:
+ *  "300 80.000" (ba trăm tám mươi nghìn) → 380.000 · "3 trăm 80.000" → 380.000 · "300 80 nghìn" → 380.000
+ *  "500 8.000" → 508.000 · "20 5.000" → 25.000 · "1 triệu 200 50.000" → 1.250.000 · "2 triệu 500.000" → 2.500.000
+ *  "1.000.000 200.000" → 1.200.000.
+ * Quy tắc: chỉ gộp các cụm cách nhau đúng dấu cách; cụm trước "tròn" ở bậc cao hơn và cụm sau nhỏ hơn bậc đó.
+ * Không gộp: "2 cốc 30k", "ngày 5 380k", "380.000 310.000" (hai số không tròn bậc), số có dấu ":" "/" "-" (giờ, ngày), số điện thoại.
+ */
+export function mergeVoiceGroups(text, fixes = []) {
+  const src = String(text || '');
+  const re = /(\d+(?:[.,]\d+)*)(?:\s*(trăm|nghìn|ngàn|triệu|tỷ|tỉ|k|tr)(?![\p{L}\d]))?/giu;
+  const P = [];
+  let m;
+  while ((m = re.exec(src))) {
+    const raw = m[1], s = m.index, numEnd = s + raw.length, e = s + m[0].length;
+    const unit = m[2] ? m[2].toLowerCase() : null;
+    const b = src[s - 1] || ' ', a = src[unit ? e : numEnd] || ' ';
+    let v = null, grouped = false;
+    if (/^\d{1,3}(?:[.,]\d{3})+$/.test(raw)) { v = Number(raw.replace(/[.,]/g, '')); grouped = true; }
+    else if (/^\d+$/.test(raw) && !(raw.length > 1 && raw[0] === '0') && raw.length <= 4) v = Number(raw);
+    const barrier = v == null || /[:/\-.,+−\p{L}]/u.test(b) || /[:/\-\p{L}\d]/u.test(a) || (a === '.' && /\d/.test(src[(unit ? e : numEnd) + 1] || ''));
+    const val = v == null ? 0 : v * (unit ? VOICE_UNIT[unit] : 1);
+    P.push({ s, e, v: val, barrier, bare: !barrier && !grouped && (!unit || unit === 'trăm') && val > 0 && val < 1000, n: 1 });
+  }
+  const reps = [];
+  let i = 0;
+  while (i < P.length) {
+    // gom một dãy cụm liền nhau (chỉ cách nhau dấu cách)
+    let run = [P[i]];
+    let j = i + 1;
+    while (j < P.length && !P[j].barrier && !run[run.length - 1].barrier && /^ +$/.test(src.slice(run[run.length - 1].e, P[j].s))) { run.push(P[j]); j++; }
+    i = j;
+    run = run.filter((p) => !p.barrier);
+    if (run.length >= 2 && NO_MERGE_BEFORE.test(src.slice(0, run[0].s))) run.shift();
+    if (run.length < 2) continue;
+    // bước 1: số trăm/chục trần + cụm có bậc nghìn/triệu: "300 80.000" → 380.000
+    const st1 = [];
+    for (let k = 0; k < run.length; k++) {
+      const p = run[k], q = run[k + 1];
+      if (p.bare && q && !q.bare && q.v >= 1000) {
+        let S = 0, X = 0;
+        for (const sc of [1e9, 1e6, 1e3]) if (q.v % sc === 0 && q.v / sc < 1000) { S = sc; X = q.v / sc; break; }
+        if (S && X > 0 && p.v > X && p.v % 10 ** digitsOf(X) === 0) { st1.push({ s: p.s, e: q.e, v: (p.v + X) * S, n: p.n + q.n }); k++; continue; }
+      }
+      st1.push(p);
+    }
+    // bước 2: cụm tròn bậc cao + cụm nhỏ hơn bậc đó: "1 triệu 250.000" → 1.250.000
+    const st2 = [];
+    for (const p of st1) {
+      const acc = st2[st2.length - 1];
+      if (acc && acc.v >= 1000 && p.v >= 1000 && acc.v > p.v && acc.v % 10 ** digitsOf(p.v) === 0) { st2[st2.length - 1] = { s: acc.s, e: p.e, v: acc.v + p.v, n: acc.n + p.n }; continue; }
+      st2.push(p);
+    }
+    for (const p of st2) if (p.n > 1) reps.push(p);
+  }
+  let out = src;
+  for (const r of reps.sort((x, y) => y.s - x.s)) {
+    fixes.push({ from: src.slice(r.s, r.e), to: r.v });
+    out = out.slice(0, r.s) + fmtDots(r.v) + out.slice(r.e);
+  }
+  return out;
+}
+
 export function fixVoiceNumbers(text) {
   const fixes = [], suggest = [];
   let out = String(text || '').replace(/(^|[^\d.,])(\d{1,3})[.,]000[.,](\d{3})(?![\d.,])/g, (m, pre, a, tail) => {
@@ -1417,6 +1534,7 @@ export function fixVoiceNumbers(text) {
     fixes.push({ from: Number(a) * 1e6 + r, to });
     return pre + String(to).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   });
+  out = mergeVoiceGroups(out, fixes);
   out.replace(/(^|[^\d.,])([1-9])0([1-9])[.,]000(?![\d.,])/g, (m, pre, a, b) => {
     suggest.push({ amount: Number(`${a}0${b}`) * 1000, alt: Number(`${a}${b}0`) * 1000 });
     return m;

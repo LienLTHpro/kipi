@@ -450,5 +450,52 @@ for (const [t, out, sug] of [
   assert.equal(f.text, out); assert.equal(f.suggest[0]?.alt ?? null, sug);
 });
 
+// 2.13.0 — phản hồi 1/1: iPhone tách nhóm số khi đọc ("ba trăm tám mươi nghìn" → "300 80.000") → app ghi 80.000, ghi chú "Ăn tối 300"
+for (const [t, out] of [
+  ['Ăn tối 300 80.000', 'Ăn tối 380.000'], ['ăn tối 300 80 nghìn', 'ăn tối 380.000'], ['ăn tối 3 trăm 80.000', 'ăn tối 380.000'],
+  ['học thêm 1 triệu 200 50.000', 'học thêm 1.250.000'], ['tiền nhà 2 triệu 500.000', 'tiền nhà 2.500.000'],
+  ['mua thuốc 500 8.000', 'mua thuốc 508.000'], ['gửi xe 20 5.000', 'gửi xe 25.000'], ['đóng học 1.000.000 200.000', 'đóng học 1.200.000'],
+  ['300.000 80.000', '380.000'], ['3 triệu 600.000', '3.600.000'], ['mua quà 300 10 nghìn', 'mua quà 310.000'], ['900 50k', '950.000'],
+  ['1 triệu 200 nghìn', '1.200.000'], ['ăn trưa 40 5 nghìn', 'ăn trưa 45.000'],
+]) check(`giọng nói gộp nhóm: fixVoiceNumbers("${t}") → "${out}"`, () => assert.equal(fixVoiceNumbers(t).text, out));
+// KHÔNG được gộp
+for (const t of [
+  'mua 2 cốc 30k', 'ngày 5 380k', 'ngày 20 5k', 'ăn tối 380.000 mua quà 310.000', '380.000 310.000', 'lúc 9:30 50k', 'gọi 0900000000 50k',
+  '50.000 30.000', '3 triệu 6', 'phòng 300 80.000', '30/12 380.000', 'thứ 7 380k', 'lần 2 500k', 'mua 2 300k', 'tiền 12.000 3.000',
+]) check(`giọng nói KHÔNG gộp: fixVoiceNumbers("${t}") giữ nguyên`, () => assert.equal(fixVoiceNumbers(t).text, t));
+// số đã gộp không còn trong ghi chú
+for (const [t, amt, note] of [
+  ['Ăn tối 300 80.000', 380000, 'Ăn tối'], ['ăn tối 300 80 nghìn', 380000, 'Ăn tối'], ['học thêm 1 triệu 200 50.000', 1250000, 'Học thêm'],
+  ['mua quà 300 10.000', 310000, 'Mua quà'],
+]) check(`giọng nói: "${t}" → ${amt}, ghi chú "${note}"`, () => {
+  const r = parseEntry(fixVoiceNumbers(t).text, { now: NOW });
+  assert.equal(r.amount, amt); assert.equal(r.note, note);
+});
+
+// 2.13.0 — nói liền nhiều khoản trong một lượt (iOS có thể không chấm câu)
+for (const [t, exp] of [
+  ['ăn tối 380 nghìn mua quà 310 nghìn nạp shopeepay 272 nghìn', [['Ăn tối', 380000], ['Mua quà', 310000], ['Nạp shopeepay', 272000]]],
+  ['Ăn tối 380.000 mua quà 310.000 nạp ShopeePay 272.000', [['Ăn tối', 380000], ['Mua quà', 310000], ['Nạp ShopeePay', 272000]]],
+  ['Ăn tối 380.000. Mua quà 310.000. Nạp ShopeePay 272.000.', [['Ăn tối', 380000], ['Mua quà', 310000], ['Nạp ShopeePay', 272000]]],
+  ['ăn tối 380 nghìn, mua quà 310 nghìn và nạp shopeepay 272 nghìn', [['Ăn tối', 380000], ['Mua quà', 310000], ['Nạp shopeepay', 272000]]],
+  ['ăn tối 380k mua quà 310k và gửi xe 5k', [['Ăn tối', 380000], ['Mua quà', 310000], ['Gửi xe', 5000]]],
+  ['380k ăn tối 310k mua quà', [['Ăn tối', 380000], ['Mua quà', 310000]]],
+  ['tiền nhà 6 triệu tiền điện 1tr2', [['Tiền nhà', 6000000], ['Tiền điện', 1200000]]],
+]) check(`nhiều khoản liền: parseEntries("${t}")`, () => {
+  const l = parseEntries(t, { now: NOW });
+  assert.deepEqual(l.map((e) => [e.note, e.amount]), exp);
+});
+for (const [t, amt] of [
+  ['ăn lẩu 600k chia đôi mỗi người 300k', 300000], ['áo 500k giảm còn 300k', 300000], ['mua 2 cốc trà sữa 30k', 30000],
+  ['ăn lẩu 600k phần mình 200k', 600000], ['khám răng 300', 300000], ['hôm qua ăn phở 45k', 45000],
+]) check(`không tách: parseEntries("${t}") → 1 khoản`, () => {
+  const l = parseEntries(t, { now: NOW });
+  assert.equal(l.length, 1); assert.equal(l[0].amount, amt);
+});
+check('nhiều khoản liền: ngày nói một lần ở đầu áp cho cả lượt', () => {
+  const l = parseEntries('hôm qua ăn tối 380 nghìn mua quà 310 nghìn', { now: NOW });
+  assert.deepEqual(l.map((e) => e.date), ['2026-11-25', '2026-11-25']);
+});
+
 console.log(`\nParser: ${pass} đạt, ${fail} trượt (tổng ${pass + fail})`);
 process.exit(fail ? 1 : 0);

@@ -473,7 +473,7 @@ check('H2/NT-06: logRecurring học phí mỗi kỳ 6 tháng → spreadMonths 6;
 const MINB = (extra = {}) => MIN({ ...extra, settings: { activeFormulaId: 'preset-70-20-10', onboarded: true, name: 'Test', budgetStart: '2026-12-01', ...(extra.settings || {}) } });
 const cap15 = (F, days = 31) => Math.round((1.5 * F) / days / 1000) * 1000;
 check('H3/NT-05 (YCPT): spendPlan thu 45tr, hũ tiết kiệm 20%, 26/12 → limit = F = 36tr; perDay = mức hôm nay có trần 1,5× (không còn 36tr/6)', () => {
-  store.importJSON(MINB({ profile: { incomes: [{ id: 'i', name: 'Lương', amount: 45e6 }] } }));
+  store.importJSON(MINB({ profile: { incomes: [{ id: 'i', name: 'Lương', amount: 45e6, startDate: '2026-01-01' }] } }));
   const p = store.spendPlan('2026-12', new Date(2026, 11, 26));
   assert.equal(p.base, 45e6); assert.equal(p.source, 'flex'); assert.equal(p.limit, 36e6);
   assert.equal(p.daysLeft, 6); assert.equal(p.unpaid, 0);
@@ -481,7 +481,7 @@ check('H3/NT-05 (YCPT): spendPlan thu 45tr, hũ tiết kiệm 20%, 26/12 → lim
   assert.notEqual(p.perDay, 6e6); assert.notEqual(p.perDay, 7.5e6); assert.equal(p.over, false); assert.equal(p.enoughData, true);
 });
 check('R2/NT-05 (YCPT): công thức 50/30/20 (hũ "Tiết kiệm & trả nợ" gộp) → để dành 20%, F = 80% thu nhập, hôm nay chặn trần', () => {
-  store.importJSON(MINB({ settings: { activeFormulaId: 'preset-50-30-20' }, profile: { incomes: [{ id: 'i', name: 'Lương', amount: 45e6 }] } }));
+  store.importJSON(MINB({ settings: { activeFormulaId: 'preset-50-30-20' }, profile: { incomes: [{ id: 'i', name: 'Lương', amount: 45e6, startDate: '2026-01-01' }] } }));
   const p = store.spendPlan('2026-12', new Date(2026, 11, 26));
   assert.equal(p.limit, 36e6); assert.equal(p.perDay, 1742000); assert.notEqual(p.perDay, 6e6);
   assert.equal(store.budgetPlan('2026-12').saving.source, 'formula');
@@ -492,7 +492,7 @@ check('R2/NT-15: saveSettings({goal}) với hạn YYYY-MM (bản 1) → goals l�
   assert.equal(store.goals()[0].targetDate, '2027-12-01');
 });
 check('H3 (YCPT): cố định trừ cả tháng; khoản kỳ 6 tháng chỉ tính phần trích quỹ; unpaid = cố định chưa trả', () => {
-  store.importJSON(MINB({ profile: { incomes: [{ id: 'i', name: 'Lương', amount: 45e6 }] } }));
+  store.importJSON(MINB({ profile: { incomes: [{ id: 'i', name: 'Lương', amount: 45e6, startDate: '2026-01-01' }] } }));
   store.saveRecurring({ name: 'Internet', amount: 300000, categoryId: 'hoa-don', freq: 'month', day: 28, startDate: '2026-01-28' });
   store.saveRecurring({ name: 'Học phí', amount: 48e6, categoryId: 'con-cai', freq: 'month', interval: 6, day: 30, startDate: '2026-06-30' });
   const bp = store.budgetPlan('2026-12', { now: new Date(2026, 11, 26) });
@@ -508,7 +508,7 @@ check('H3: chưa khai thu nhập nhưng đã ghi lương 25tr → base 25tr', ()
   assert.equal(p.base, 25e6); assert.equal(p.incomeLogged, 25e6); assert.equal(p.limit, 20e6); assert.ok(p.perDay > 0);
 });
 check('H3: vượt → over + overReason hạng mục lớn nhất; ít dữ liệu → enoughData false', () => {
-  store.importJSON(MINB({ profile: { incomes: [{ id: 'i', name: 'Lương', amount: 10e6 }] } }));
+  store.importJSON(MINB({ profile: { incomes: [{ id: 'i', name: 'Lương', amount: 10e6, startDate: '2026-01-01' }] } }));
   store.addTransaction({ type: 'chi', categoryId: 'mua-sam', amount: 7e6, date: '2026-12-10', note: 'Tivi' });
   store.addTransaction({ type: 'chi', categoryId: 'an-uong', amount: 2e6, date: '2026-12-11', note: 'Ăn' });
   const p = store.spendPlan('2026-12', new Date(2026, 11, 26));

@@ -259,5 +259,19 @@ check('AC-P10: dữ liệu chạy thử trước 1/1/2027 không vào thói quen
   assert.equal(store.transactions().length, 1); assert.equal(store.trialTransactions().length, 0);
 });
 
+check('góp dần khi nhận lương = phần trích của MỘT tháng: khoản năm 24tr (tháng 7) góp 2tr; khoản tới hạn trong tháng không góp thêm; khoản chưa bắt đầu (2028) không góp', () => {
+  family();
+  store.saveRecurring({ name: 'Bảo hiểm xe', amount: 24e6, day: 20, freq: 'year', month: 7, categoryId: 'bao-hiem', startDate: '2026-12-01' });
+  store.saveRecurring({ name: 'Quỹ du học', amount: 300e6, day: 1, freq: 'year', month: 8, categoryId: 'con-cai', startDate: '2028-08-01' });
+  const tl = store.payTimeline({ now: at(1, 1) });
+  // Học phí Uyên (6 tháng/lần, tới hạn 15/1) đã nằm đủ trong amount; chỉ Bảo hiểm xe góp 24tr ÷ 12
+  assert.equal(tl.reserve.fund, 2e6);
+  assert.equal(tl.reserve.amount, 5e6 + 7e6 + 18e6 + 3e6);
+  // khớp phần góp dần của sheet Cách tính cho các khoản không tới hạn trong tháng
+  const p = store.budgetPlan(store.periodKeyOf('2027-01-05'), { now: at(6, 1) });
+  const fundItems = p.fixed.items.filter((x) => x.kind === 'fund' && !x.dues.length);
+  assert.equal(fundItems.reduce((s, x) => s + x.amount, 0), tl.reserve.fund);
+});
+
 console.log(`\npaycycle: ${pass} đạt, ${fail} lỗi`);
 if (fail) process.exit(1);

@@ -110,6 +110,7 @@ export function render(root, ctx) {
     const ins = insights({ store: D, now, period: insPeriod });
     html += heroHTML(cur, prev, R, ins[0], rv);
     html += sumHTML(rv, R);
+    if (isCurrent) html += streakHTML();
     if (R.kind === 'year' && rv?.year) html += yearHTML(rv);
 
     // NT-31: "Chi khác" + chưa có hạng mục quá nhiều → mời gắn lại (mở Dọn sổ ở chế độ hạng mục)
@@ -190,6 +191,14 @@ export function render(root, ctx) {
   }
 
   // ------------------------------------------------------------ Khối HTML
+  /** Chuỗi ngày chi trong mức mỗi ngày (chuyển từ Trang chủ, bản gọn 2.13): chỉ hiện ở mốc đang chạy, từ 3 ngày. */
+  function streakHTML() {
+    if (!fn(store, 'streak')) return '';
+    let st = null;
+    try { st = store.streak(new Date()); } catch (e) { console.warn('streak', e); return ''; }
+    if (!st?.shown || !(st.days >= 3)) return '';
+    return `<p class="card rp-streak"><span aria-hidden="true">🔥</span> <b>${st.days} ngày liền</b> chi trong mức mỗi ngày</p>`;
+  }
   /** Tổng kết kỳ trước (chạm → #/celebrate) + lưới 8 huy hiệu bậc + 3 huy hiệu chuỗi. Câu chữ: js/data/praise.js. */
   function celebrateHTML() {
     if (!CELEBRATE_ENABLED) return '';
