@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "sample": false,
-  "generatedAt": "2026-12-30T12:58:38+07:00",
-  "date": "2026-12-30",
+  "generatedAt": "2026-12-31T12:59:32+07:00",
+  "date": "2026-12-31",
   "indicators": [
     {
       "id": "lai-suat-12t",
@@ -69,11 +69,11 @@
     {
       "id": "vnindex",
       "name": "VN-Index",
-      "value": 1566.57,
+      "value": 1584.04,
       "unit": "điểm",
-      "change": -5.09,
-      "changePct": -0.32,
-      "asOf": "2026-12-30T12:57:00+07:00",
+      "change": 9.58,
+      "changePct": 0.61,
+      "asOf": "2026-12-31T12:57:00+07:00",
       "source": {
         "name": "VNDirect",
         "url": "https://dstock.vndirect.com.vn/"
@@ -83,13 +83,13 @@
     {
       "id": "vang-sjc",
       "name": "Vàng miếng SJC",
-      "value": 132400000,
+      "value": 133100000,
       "unit": "VND/lượng",
-      "buy": 128400000,
-      "sell": 132400000,
-      "change": -2000000,
-      "changePct": -1.49,
-      "asOf": "2026-12-30T09:10:33+07:00",
+      "buy": 129100000,
+      "sell": 133100000,
+      "change": 700000,
+      "changePct": 0.53,
+      "asOf": "2026-12-31T10:07:25+07:00",
       "source": {
         "name": "PNJ",
         "url": "https://www.pnj.com.vn/site/gia-vang"
@@ -99,13 +99,13 @@
     {
       "id": "vang-nhan",
       "name": "Vàng nhẫn 99,99 (PNJ)",
-      "value": 128500000,
+      "value": 129500000,
       "unit": "VND/lượng",
-      "buy": 124000000,
-      "sell": 128500000,
-      "change": -1000000,
-      "changePct": -0.77,
-      "asOf": "2026-12-30T09:10:33+07:00",
+      "buy": 125000000,
+      "sell": 129500000,
+      "change": 1000000,
+      "changePct": 0.78,
+      "asOf": "2026-12-31T10:07:25+07:00",
       "source": {
         "name": "PNJ",
         "url": "https://www.pnj.com.vn/site/gia-vang"
@@ -115,13 +115,13 @@
     {
       "id": "usd-vnd",
       "name": "USD/VND (Vietcombank bán ra)",
-      "value": 26190,
+      "value": 26200,
       "unit": "VND/USD",
-      "buy": 25780,
-      "sell": 26190,
-      "change": 20,
-      "changePct": 0.08,
-      "asOf": "2026-12-30T12:48:20+07:00",
+      "buy": 25790,
+      "sell": 26200,
+      "change": 10,
+      "changePct": 0.04,
+      "asOf": "2026-12-31T12:50:52+07:00",
       "source": {
         "name": "Vietcombank",
         "url": "https://www.vietcombank.com.vn/vi-VN/KHCN/Cong-cu-tien-ich/Ty-gia"
@@ -131,112 +131,112 @@
     {
       "id": "btc",
       "name": "Bitcoin (BTC)",
-      "value": 48619,
+      "value": 51329,
       "unit": "USD",
-      "change": -352.6,
-      "changePct": -0.72,
-      "asOf": "2026-12-30T12:58:33+07:00",
+      "change": 2703.57,
+      "changePct": 5.56,
+      "asOf": "2026-12-31T12:59:22+07:00",
       "source": {
         "name": "CoinGecko",
         "url": "https://www.coingecko.com/"
       },
-      "note": "Biến động 24 giờ. Khoảng 1.265 triệu đồng."
+      "note": "Biến động 24 giờ. Khoảng 1.334 triệu đồng."
     },
     {
       "id": "eth",
       "name": "Ethereum (ETH)",
-      "value": 1573.99,
+      "value": 1651.47,
       "unit": "USD",
-      "change": -1.1,
-      "changePct": -0.07,
-      "asOf": "2026-12-30T12:58:33+07:00",
+      "change": 77.74,
+      "changePct": 4.94,
+      "asOf": "2026-12-31T12:59:22+07:00",
       "source": {
         "name": "CoinGecko",
         "url": "https://www.coingecko.com/"
       },
-      "note": "Biến động 24 giờ. Khoảng 41 triệu đồng."
+      "note": "Biến động 24 giờ. Khoảng 43 triệu đồng."
     }
   ],
   "news": [
     {
-      "title": "Hiến kế phát triển TP.HCM: Tạo cơ chế để chuyên gia đồng hành cùng doanh nghiệp",
+      "title": "C.P. Việt Nam được vinh danh tại 4 hạng mục giải thưởng châu Á năm 2026",
       "summary": null,
       "category": "kinh-te",
       "source": {
         "name": "Tuổi Trẻ",
-        "url": "https://tuoitre.vn/hien-ke-phat-trien-tphcm-tao-co-che-de-chuyen-gia-dong-hanh-cung-doanh-nghiep-100261230115122573.htm"
+        "url": "https://tuoitre.vn/cp-viet-nam-duoc-vinh-danh-tai-4-hang-muc-giai-thuong-chau-a-nam-2026-100261231093818567.htm"
       },
-      "publishedAt": "2026-12-30T19:00:00+07:00"
+      "publishedAt": "2026-12-31T19:07:00+07:00"
     },
     {
-      "title": "Bà Nguyễn Mai Chi: Từ vị trí quản lý ở Amazon đến cuộc 'thay áo' Vinamilk",
+      "title": "Heo Đất MoMo được vinh danh tại Human Act Prize 2026",
       "summary": null,
       "category": "kinh-te",
       "source": {
         "name": "Tuổi Trẻ",
-        "url": "https://tuoitre.vn/ba-nguyen-mai-chi-tu-vi-tri-quan-ly-o-amazon-den-cuoc-thay-ao-vinamilk-100261230102605396.htm"
+        "url": "https://tuoitre.vn/heo-dat-momo-duoc-vinh-danh-tai-human-act-prize-2026-100261231105852023.htm"
       },
-      "publishedAt": "2026-12-30T18:57:00+07:00"
+      "publishedAt": "2026-12-31T18:30:00+07:00"
     },
     {
-      "title": "Chợ cua biển ở vùng U Minh Thượng nhộn nhịp dịp Tết dương lịch",
+      "title": "Agribank cán mốc 3 triệu tỉ đồng tổng tài sản, tạo đà tăng trưởng mới",
       "summary": null,
       "category": "kinh-te",
       "source": {
         "name": "Tuổi Trẻ",
-        "url": "https://tuoitre.vn/cho-cua-bien-o-vung-u-minh-thuong-nhon-nhip-dip-tet-duong-lich-100261228171530254.htm"
+        "url": "https://tuoitre.vn/agribank-can-moc-3-trieu-ti-dong-tong-tai-san-tao-da-tang-truong-moi-100261231104346048.htm"
       },
-      "publishedAt": "2026-12-30T18:48:00+07:00"
+      "publishedAt": "2026-12-31T18:30:00+07:00"
     },
     {
-      "title": "Viettel mang hơn nửa tỷ USD từ quốc tế về Việt Nam",
-      "summary": null,
-      "category": "ty-gia",
-      "source": {
-        "name": "VnExpress",
-        "url": "https://vnexpress.net/viettel-mang-hon-nua-ty-usd-tu-quoc-te-ve-viet-nam-5161765.html"
-      },
-      "publishedAt": "2026-12-30T12:25:25+07:00"
-    },
-    {
-      "title": "Nhịp đập Thị trường 30/12: Sắc đỏ lan rộng trên HOSE, VN-Index nới đà giảm dù khối ngoại đảo chiều mua ròng",
+      "title": "Nhịp đập Thị trường 31/12: Xuất hiện rung lắc nhưng VN-Index kịp bật lại từ tham chiếu",
       "summary": null,
       "category": "chung-khoan",
       "source": {
         "name": "Vietstock",
-        "url": "http://vietstock.vn/2026/12/nhip-dap-thi-truong-3012-sac-do-lan-rong-tren-hose-vn-index-noi-da-giam-du-khoi-ngoai-dao-chieu-mua-rong-1636-1529266.htm"
+        "url": "http://vietstock.vn/2026/12/nhip-dap-thi-truong-3112-xuat-hien-rung-lac-nhung-vn-index-kip-bat-lai-tu-tham-chieu-1636-1529808.htm"
       },
-      "publishedAt": "2026-12-30T11:47:00+07:00"
+      "publishedAt": "2026-12-31T11:47:00+07:00"
     },
     {
-      "title": "CIG, DCL nói gì về chuỗi giảm sàn liên tiếp?",
+      "title": "Hơn 1,2 tỷ cổ phiếu HDX lên sàn HoSE",
       "summary": null,
-      "category": "kinh-te",
-      "source": {
-        "name": "Vietstock",
-        "url": "http://vietstock.vn/2026/12/cig-dcl-noi-gi-ve-chuoi-giam-san-lien-tiep-830-1529283.htm"
-      },
-      "publishedAt": "2026-12-30T11:41:13+07:00"
-    },
-    {
-      "title": "Đà Nẵng tăng trưởng 11,29% năm 2026",
-      "summary": null,
-      "category": "kinh-te",
+      "category": "chung-khoan",
       "source": {
         "name": "VnExpress",
-        "url": "https://vnexpress.net/da-nang-tang-truong-11-29-nam-2026-5161719.html"
+        "url": "https://vnexpress.net/hon-1-2-ty-co-phieu-hdx-len-san-hose-5162118.html"
       },
-      "publishedAt": "2026-12-30T11:32:57+07:00"
+      "publishedAt": "2026-12-31T11:30:00+07:00"
     },
     {
-      "title": "Chủ tịch DatVietVAC: Cần cơ chế phát triển kỳ lân tỷ USD, lập trung tâm ở Los Angeles và Seoul để xuất khẩu văn hóa Việt",
+      "title": "Một nghề quen thuộc với hàng triệu người Việt sắp có đối thủ đặc biệt: Làm việc 24/24, không cần trả lương, giao hàng chỉ trong 10 phút",
+      "summary": null,
+      "category": "kinh-te",
+      "source": {
+        "name": "CafeF",
+        "url": "https://cafef.vn/mot-nghe-quen-thuoc-voi-hang-trieu-nguoi-viet-sap-co-doi-thu-dac-biet-lam-viec-24-24-khong-can-tra-luong-giao-hang-chi-trong-10-phut-188261231112502393.chn"
+      },
+      "publishedAt": "2026-12-31T11:24:00+07:00"
+    },
+    {
+      "title": "TP HCM nhận gần 10 tỷ USD kiều hối dù biến động toàn cầu",
       "summary": null,
       "category": "ty-gia",
       "source": {
-        "name": "CafeF",
-        "url": "https://cafef.vn/chu-tich-datvietvac-can-co-che-phat-trien-ky-lan-ty-usd-lap-trung-tam-o-los-angeles-va-seoul-de-xuat-khau-van-hoa-viet-188261230101747314.chn"
+        "name": "VnExpress",
+        "url": "https://vnexpress.net/tp-hcm-nhan-gan-10-ty-usd-kieu-hoi-du-bien-dong-toan-cau-5162109.html"
       },
-      "publishedAt": "2026-12-30T11:28:00+07:00"
+      "publishedAt": "2026-12-31T11:12:26+07:00"
+    },
+    {
+      "title": "PNJ biến động lớn: 4 lãnh đạo lần lượt xin rời ghế",
+      "summary": null,
+      "category": "kinh-te",
+      "source": {
+        "name": "CafeF",
+        "url": "https://cafef.vn/pnj-bien-dong-lon-4-lanh-dao-lan-luot-xin-roi-ghe-188261231110703648.chn"
+      },
+      "publishedAt": "2026-12-31T11:06:00+07:00"
     }
   ],
   "weekly": {
