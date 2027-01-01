@@ -1,4 +1,5 @@
-// Lịch sử giao dịch: tìm kiếm, lọc (loại, tháng, hạng mục + "Lọc ▾": ví, cho ai, mức cần thiết, nơi chi, thẻ, thiếu thông tin),
+// Lịch sử giao dịch: tìm kiếm + MỘT hàng cố định (dính trên khi cuộn, bản 2.14): bộ chọn tháng "‹ Tháng 5/12–4/1 ›" (chạm tên → danh sách tháng)
+// và nút "Lọc" (số đếm) mở sheet: loại, hạng mục, cho ai, mức cần thiết, ví, nơi chi, thẻ, thiếu thông tin. Bộ lọc đang bật = nhãn nhỏ có ✕ dưới hàng.
 // chọn nhiều để sửa hàng loạt (nhấn giữ một dòng), và "Dọn sổ" (?review=1) gắn nhanh thông tin còn thiếu.
 // Params: cat, month (YYYY-MM | all), from, to, type, member, necessity, place, tag, account, missing, review
 import { money, dateLabel, escapeHTML as esc } from '../format.js';
@@ -35,12 +36,6 @@ export function render(root, ctx) {
   const curKey = payday && fn(store, 'periodKeyOf') ? store.periodKeyOf(todayS) : ymOf(now);
   const rangeOf = (ym) => (payday ? store.budgetPeriod(ym) : { from: ym + '-01', to: lastDay(ym) });
   const dmS = (x) => `${Number(x.slice(8, 10))}/${Number(x.slice(5, 7))}`;
-  const monthChip = (m) => {
-    const y = m.slice(0, 4), mo = Number(m.slice(5)), same = y === curKey.slice(0, 4);
-    if (!payday) return same ? 'Tháng ' + mo : 'T' + mo + '/' + y;
-    const r = rangeOf(m);
-    return `T${mo}${same ? '' : '/' + y} · ${dmS(r.from)}–${dmS(r.to)}`;
-  };
   if (state.month === null) state.month = curKey;
   // Params từ link (báo cáo, gợi ý) ghi đè bộ lọc trong phiên
   if (Object.keys(P).some((k) => ['cat', 'month', 'from', 'to', 'type', ...FILTER_KEYS].includes(k))) {
@@ -54,7 +49,9 @@ export function render(root, ctx) {
   state.limit = PAGE;
   if (P.review) return renderReview(root, ctx, ['forWho', 'category'].includes(P.missing) ? P.missing : 'necessity');
 
-  const months = monthsBack(12, new Date(Number(curKey.slice(0, 4)), Number(curKey.slice(5)) - 1, 1));
+  const months = monthsBack(24, new Date(Number(curKey.slice(0, 4)), Number(curKey.slice(5)) - 1, 1));
+  const oldest = months[months.length - 1];
+  const ymStep = (ym, k) => { const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)) - 1 + k, 1); return ymOf(d); };
   const sel = new Set(); // chọn nhiều
   root.classList.add('hi');
   root.innerHTML = `
@@ -64,18 +61,20 @@ export function render(root, ctx) {
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input class="input hi-search__input" type="search" enterkeyhint="search" placeholder="Tìm theo ghi chú, nơi chi, hạng mục…" value="${esc(state.q)}">
     </label>
-    <div class="chips chips--scroll hi-filters">
-      <span class="hi-filters__grp" role="group" aria-label="Loại giao dịch">
-        ${TYPES.map(([k, l]) => `<button class="chip" data-type="${k}">${l}</button>`).join('')}
-      </span>
-      <span class="hi-filters__sep" aria-hidden="true"></span>
-      <button class="chip hi-catbtn" data-catbtn></button>
-      <button class="chip" data-filterbtn></button>
-    </div>
-    <div class="chips hi-active" data-active hidden></div>
-    <div class="chips chips--scroll hi-months" role="group" aria-label="Chọn tháng">
-      ${months.map((m) => `<button class="chip" data-month="${m}">${esc(monthChip(m))}</button>`).join('')}
-      <button class="chip" data-month="">Mọi lúc</button>
+    <div class="hi-stick-sentinel" aria-hidden="true"></div>
+    <div class="hi-stick">
+      <div class="hi-bar">
+        <div class="hi-mon" role="group" aria-label="Chọn tháng">
+          <button type="button" class="hi-mon__step" data-mstep="-1" aria-label="Tháng trước">${ui.icon('back', 18)}</button>
+          <button type="button" class="hi-mon__name" data-monpick aria-haspopup="dialog"></button>
+          <button type="button" class="hi-mon__step" data-mstep="1" aria-label="Tháng sau">${ui.icon('chevron', 18)}</button>
+        </div>
+        <button type="button" class="hi-filt" data-filterbtn aria-haspopup="dialog">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+          <span>Lọc</span><span class="hi-filt__n" data-fcount hidden></span>
+        </button>
+      </div>
+      <div class="hi-active" data-active hidden></div>
     </div>
     <div class="hi-body" aria-live="polite"></div>
     <div class="hi-bulk" data-bulk hidden role="toolbar" aria-label="Sửa nhiều khoản"></div>`;
@@ -101,20 +100,39 @@ export function render(root, ctx) {
     return out;
   }
 
+  /** Nhãn tháng của bộ chọn: "Tháng 5/12–4/1" (theo ngày nhận lương) · "Tháng 12" · "Tháng 12/2025" · "Mọi lúc" · khoảng ngày tự chọn. */
+  function monthName() {
+    if (state.from && state.to) return `${dmS(state.from)} – ${dmS(state.to)}`;
+    if (!state.month) return 'Mọi lúc';
+    const m = state.month, mo = Number(m.slice(5)), same = m.slice(0, 4) === curKey.slice(0, 4);
+    if (payday) { const r = rangeOf(m); return `Tháng ${dmS(r.from)}–${dmS(r.to)}${same ? '' : ` · ${m.slice(0, 4)}`}`; }
+    return same ? `Tháng ${mo}` : `Tháng ${mo}/${m.slice(0, 4)}`;
+  }
+  function activeCount() { return (state.type ? 1 : 0) + (state.cat ? 1 : 0) + activeFilters().length; }
   function syncChips() {
-    root.querySelectorAll('[data-type]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.type === state.type)));
-    root.querySelectorAll('[data-month]').forEach((b) => b.setAttribute('aria-pressed', String(!state.from && b.dataset.month === state.month)));
-    const c = state.cat && store.category(state.cat);
-    const btn = root.querySelector('[data-catbtn]');
-    btn.setAttribute('aria-pressed', String(!!c));
-    btn.innerHTML = c ? `${esc(c.icon)} ${esc(c.name)} <span aria-hidden="true">✕</span>` : 'Hạng mục <span aria-hidden="true">▾</span>';
-    const act = activeFilters();
+    const nm = root.querySelector('[data-monpick]');
+    const label = monthName();
+    const fullName = state.month && !state.from ? `${label}${payday ? ` (tháng chi tiêu ${Number(state.month.slice(5))}/${state.month.slice(0, 4)})` : ''}` : label;
+    nm.innerHTML = `<span>${esc(label)}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+    nm.setAttribute('aria-label', `${fullName}. Chọn tháng khác`);
+    const onCur = !state.from && state.month === curKey;
+    root.querySelector('[data-mstep="1"]').disabled = onCur || (!state.month && !state.from);
+    root.querySelector('[data-mstep="-1"]').disabled = !!state.from || (!!state.month && state.month <= oldest);
+    const n = activeCount();
     const fb = root.querySelector('[data-filterbtn]');
-    fb.setAttribute('aria-pressed', String(act.length > 0));
-    fb.innerHTML = `Lọc${act.length ? ' · ' + act.length : ''} <span aria-hidden="true">▾</span>`;
+    fb.setAttribute('aria-pressed', String(n > 0));
+    fb.setAttribute('aria-label', n ? `Lọc, đang bật ${n} bộ lọc` : 'Lọc');
+    const fc = root.querySelector('[data-fcount]'); fc.hidden = !n; fc.textContent = n;
+    const c = state.cat && store.category(state.cat);
+    const chips = [
+      ...(state.type ? [['type', TYPES.find(([k]) => k === state.type)?.[1] || state.type]] : []),
+      ...(c ? [['cat', `${c.icon} ${c.name}`]] : []),
+      ...activeFilters(),
+    ];
     const box = root.querySelector('[data-active]');
-    box.hidden = !act.length;
-    box.innerHTML = act.map(([k, l]) => `<button class="chip" aria-pressed="true" data-clear="${k}" aria-label="Bỏ lọc ${esc(l)}">${esc(l)} <span aria-hidden="true">✕</span></button>`).join('');
+    box.hidden = !chips.length;
+    box.innerHTML = chips.map(([k, l]) => `<button type="button" class="hi-tag" data-clear="${k}" aria-label="Bỏ lọc ${esc(l)}"><span>${esc(l)}</span><span aria-hidden="true">✕</span></button>`).join('')
+      + (chips.length > 1 ? '<button type="button" class="hi-tag hi-tag--all" data-clear="all">Bỏ hết</button>' : '');
   }
 
   function filtered() {
@@ -299,22 +317,53 @@ export function render(root, ctx) {
     const accs = fn(store, 'accounts') ? store.accounts() : (store.settings().sources || []);
     const places = fn(store, 'places') ? store.places({ limit: 12 }) : [];
     const tags = fn(store, 'tags') ? store.tags() : [];
-    const grp = (key, title, opts) => (opts.length ? `<p class="section-title">${title}</p><div class="chips">${opts.map(([v, l]) => `<button class="chip" data-f="${key}" data-v="${esc(v)}" aria-pressed="${state[key] === v}">${esc(l)}</button>`).join('')}</div>` : '');
-    const s = ui.sheet({
-      title: 'Lọc giao dịch',
-      content: `<div class="hi-fsheet">
+    const cats = store.categories();
+    const grp = (key, title, opts, extra = '') => (opts.length ? `<section class="hi-fsec${extra}"><p class="section-title">${title}</p><div class="chips">${opts.map(([v, l]) => `<button type="button" class="chip" data-f="${key}" data-v="${esc(v)}" aria-pressed="${state[key] === v}">${esc(l)}</button>`).join('')}</div></section>` : '');
+    const catOpts = (kind) => cats.filter((c) => c.kind === kind && !c.hidden).map((c) => [c.id, `${c.icon} ${c.name}`]);
+    const box = document.createElement('div');
+    box.className = 'hi-fsheet';
+    const paint = () => {
+      box.innerHTML = `
+        ${grp('type', 'Loại', TYPES)}
+        ${grp('cat', 'Hạng mục chi', catOpts('chi'))}
+        ${grp('cat', 'Hạng mục thu', catOpts('thu'))}
         ${members().length >= 2 ? grp('member', 'Chi cho ai', whoOptions().map(([id, n, i]) => [id, `${i} ${n}`])) : ''}
         ${grp('necessity', 'Mức cần thiết', NEC.map(([id, n, i]) => [id, `${i} ${n}`]))}
         ${grp('account', 'Ví', accs.map((a) => [a.id, `${a.icon || ''} ${a.name}`.trim()]))}
         ${grp('place', 'Nơi chi', places.map((p) => [p.name, p.name]))}
         ${grp('tag', 'Thẻ', tags.slice(0, 16).map((t) => [t.name, '#' + t.name]))}
         ${grp('missing', 'Thiếu thông tin', MISSING.filter(([k]) => k !== 'forWho' || members().length >= 2))}
-        <div class="sheet__actions"><button class="btn btn--ghost btn--block" data-fclear>Bỏ hết bộ lọc</button></div></div>`,
-    });
-    s.body.addEventListener('click', (e) => {
+        <div class="sheet__actions hi-fsheet__acts">
+          <button type="button" class="btn btn--ghost" data-fclear ${activeCount() ? '' : 'disabled'}>Bỏ hết</button>
+          <button type="button" class="btn btn--primary" data-fdone>Xem ${filtered().length} khoản</button></div>`;
+    };
+    paint();
+    const s = ui.sheet({ title: 'Lọc giao dịch', content: box });
+    box.addEventListener('click', (e) => {
       const b = e.target.closest('[data-f]');
-      if (b) { const k = b.dataset.f; state[k] = state[k] === b.dataset.v ? '' : b.dataset.v; state.limit = PAGE; s.close(); draw(); return; }
-      if (e.target.closest('[data-fclear]')) { for (const k of FILTER_KEYS) state[k] = ''; state.from = state.to = ''; s.close(); draw(); }
+      if (b) {
+        const k = b.dataset.f; const v = b.dataset.v;
+        state[k] = state[k] === v ? '' : v; state.limit = PAGE;
+        const sc = box.closest('.sheet'); const y = sc?.scrollTop || 0; draw(); paint(); if (sc) sc.scrollTop = y; return;
+      }
+      if (e.target.closest('[data-fclear]')) { for (const k of FILTER_KEYS) state[k] = ''; state.type = ''; state.cat = ''; if (state.from) { state.from = state.to = ''; state.month = curKey; } draw(); paint(); return; }
+      if (e.target.closest('[data-fdone]')) s.close();
+    });
+  }
+  function openMonthSheet() {
+    const opts = months.map((m) => [m, (() => { const save = [state.month, state.from, state.to]; state.month = m; state.from = state.to = ''; const l = monthName(); [state.month, state.from, state.to] = save; return l.replace(/ · \d{4}$/, '').replace(/\/\d{4}$/, ''); })()]);
+    const yearOf = (m) => m.slice(0, 4);
+    let lastY = '';
+    const rows = opts.map(([m, l]) => {
+      const head = yearOf(m) !== lastY ? `<li class="hi-msheet__y">${lastY = yearOf(m)}</li>` : '';
+      const on = !state.from && state.month === m;
+      return `${head}<li><button type="button" class="hi-msheet__row" data-pickm="${m}" aria-pressed="${on}"><span>${esc(l)}</span>${m === curKey ? '<small>đang diễn ra</small>' : ''}${on ? '<b aria-hidden="true">✓</b>' : ''}</button></li>`;
+    }).join('');
+    const s = ui.sheet({ title: 'Chọn tháng', content: `<ul class="hi-msheet">${rows}
+      <li><button type="button" class="hi-msheet__row" data-pickm="" aria-pressed="${!state.month && !state.from}"><span>Mọi lúc</span>${!state.month && !state.from ? '<b aria-hidden="true">✓</b>' : ''}</button></li></ul>` });
+    s.body.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pickm]'); if (!b) return;
+      state.month = b.dataset.pickm; state.from = state.to = ''; state.limit = PAGE; s.close(); draw();
     });
   }
 
@@ -353,14 +402,6 @@ export function render(root, ctx) {
       ui.toast('Đã xoá', { action: 'Hoàn tác', onAction: () => store.addTransaction(rest, { learn: false }) });
     };
   }
-  function openCatSheet() {
-    const cats = store.categories();
-    const group = (kind, title) => `<p class="section-title">${title}</p><div class="chips">${cats.filter((c) => c.kind === kind)
-      .map((c) => `<button class="chip" data-pick="${esc(c.id)}" aria-pressed="${c.id === state.cat}">${esc(c.icon)} ${esc(c.name)}</button>`).join('')}</div>`;
-    const s = ui.sheet({ title: 'Lọc theo hạng mục', content: `<button class="btn btn--soft btn--block" data-pick="">Tất cả hạng mục</button>${group('chi', 'Chi')}${group('thu', 'Thu')}` });
-    s.body.addEventListener('click', (e) => { const b = e.target.closest('[data-pick]'); if (!b) return; state.cat = b.dataset.pick; state.limit = PAGE; s.close(); draw(); });
-  }
-
   // ---------------------------------------------------------------- Sự kiện
   let tmr, pressTmr = null, pressed = false;
   input.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(() => { state.q = input.value; state.limit = PAGE; draw(); }, 160); });
@@ -383,22 +424,34 @@ export function render(root, ctx) {
       if (sel.size) { sel.has(t.dataset.id) ? sel.delete(t.dataset.id) : sel.add(t.dataset.id); draw(); return; }
       openTx(t.dataset.id); return;
     }
-    if (t.dataset.type !== undefined) { state.type = t.dataset.type; state.limit = PAGE; draw(); }
-    else if (t.dataset.month !== undefined) { state.month = t.dataset.month; state.from = state.to = ''; state.limit = PAGE; draw(); }
-    else if (t.hasAttribute('data-catbtn')) { if (state.cat) { state.cat = ''; draw(); } else openCatSheet(); }
+    if (t.dataset.mstep) {
+      const k = Number(t.dataset.mstep);
+      state.month = state.month ? ymStep(state.month, k) : curKey; state.from = state.to = ''; state.limit = PAGE; draw();
+    }
+    else if (t.hasAttribute('data-monpick')) openMonthSheet();
     else if (t.hasAttribute('data-filterbtn')) openFilterSheet();
-    else if (t.dataset.clear) { if (t.dataset.clear === 'range') { state.from = state.to = ''; state.month = curKey; } else state[t.dataset.clear] = ''; draw(); }
+    else if (t.dataset.clear) {
+      const k = t.dataset.clear;
+      if (k === 'all') { for (const f of FILTER_KEYS) state[f] = ''; state.type = ''; state.cat = ''; if (state.from) { state.from = state.to = ''; state.month = curKey; } }
+      else if (k === 'range') { state.from = state.to = ''; state.month = curKey; } else state[k] = '';
+      state.limit = PAGE; draw();
+    }
     else if (t.hasAttribute('data-more')) { state.limit += PAGE; draw(); }
-    else if (t.hasAttribute('data-reset')) { Object.assign(state, { q: '', type: '', cat: '', from: '', to: '', member: '', necessity: '', place: '', tag: '', account: '', missing: '', month: ymOf(now), limit: PAGE }); input.value = ''; draw(); }
+    else if (t.hasAttribute('data-reset')) { Object.assign(state, { q: '', type: '', cat: '', from: '', to: '', member: '', necessity: '', place: '', tag: '', account: '', missing: '', month: curKey, limit: PAGE }); input.value = ''; draw(); }
     else if (t.hasAttribute('data-capture')) ui.emit('capture:open', 'voice');
     else if (t.hasAttribute('data-bulk-cancel')) { sel.clear(); draw(); }
     else if (t.dataset.bulk) bulkSheet(t.dataset.bulk);
   });
-  requestAnimationFrame(() => root.querySelector('.hi-months [aria-pressed="true"]')?.scrollIntoView?.({ inline: 'center', block: 'nearest' }));
+  // Hàng tháng/lọc dính trên khi cuộn: thêm bóng mảnh khi đã dính
+  let io = null;
+  try {
+    io = new IntersectionObserver(([en]) => root.querySelector('.hi-stick')?.classList.toggle('is-stuck', !en.isIntersecting), { threshold: 0 });
+    io.observe(root.querySelector('.hi-stick-sentinel'));
+  } catch { /* trình duyệt cũ: vẫn dính, chỉ không có bóng */ }
 
   draw();
   const unsub = store.subscribe(() => draw());
-  return () => { unsub(); clearTimeout(tmr); clearTimeout(pressTmr); window.removeEventListener('scroll', cancelPress); };
+  return () => { unsub(); io?.disconnect(); clearTimeout(tmr); clearTimeout(pressTmr); window.removeEventListener('scroll', cancelPress); };
 }
 
 // ==================================================================== Dọn sổ (?review=1&missing=necessity|forWho|category)

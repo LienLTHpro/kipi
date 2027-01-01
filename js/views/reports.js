@@ -83,7 +83,7 @@ export function render(root, ctx) {
     const D = toData(store);
     const all = store.transactions();
     mounted = {};
-    if (!all.length) { root.innerHTML = headHTML(false) + emptyAllHTML(); return; }
+    if (!all.length) { root.innerHTML = headHTML(false) + emptyAllHTML() + quickHTML(); return; }
 
     const cur = summarize(all, R, { today, eff: D.eff, recurrings: D.recurrings });
     // NT-32: kỳ đang chạy thì so cùng số ngày của kỳ trước ("tới ngày 26")
@@ -96,7 +96,7 @@ export function render(root, ctx) {
     let rv = null;
     try { rv = periodReview({ store: D, R, now: realNow }); } catch (e) { console.warn('periodReview', e); }
 
-    let html = headHTML(true) + navHTML(R) + learnHTML();
+    let html = headHTML(true) + navHTML(R) + learnHTML() + quickHTML();
     if (!cur.count) {
       html += heroHTML(cur, prev, R, null, rv);
       if (rv?.dataNote && R.months > 1) html += `<p class="rp-sum__note rp-sum__note--solo">${esc(rv.dataNote)}</p>`;
@@ -226,6 +226,15 @@ export function render(root, ctx) {
       <p class="rp-badges__sub">${esc(RC.streakHead)}</p>
       <div class="badges badges--streak">${col.streaks.map(stile).join('')}</div>
     </section>`;
+  }
+  /** 2.14: lối vào các trang tra cứu đã rời Trang chủ tối giản — "Tháng này" (hôm nay, theo khoản, sắp tới) và "Thị trường hôm nay". */
+  function quickHTML() {
+    const card = (href, ic, t, sub) => `<a class="rp-quick__c" href="${href}"><span class="rp-quick__ic" aria-hidden="true">${ic}</span>
+      <span class="rp-quick__m"><b>${t}</b><small>${sub}</small></span>${ui.icon('chevron', 16)}</a>`;
+    return `<nav class="rp-quick" aria-label="Xem thêm">
+      ${card('#/month', '📅', 'Tháng này', 'Hôm nay, sắp tới')}
+      ${card('#/market', '📈', 'Thị trường', 'Giá hôm nay')}
+    </nav>`;
   }
   function headHTML(withShare) {
     const segs = SEG.map(([k, l]) => `<button data-kind="${k}" aria-pressed="${state.kind === k}">${l}</button>`).join('');

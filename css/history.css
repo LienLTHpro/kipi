@@ -1,0 +1,51 @@
+/* Lịch sử 2.14: MỘT hàng cố định (dính trên khi cuộn) gồm bộ chọn tháng "‹ Tháng 5/12–4/1 ›" + nút "Lọc" (số đếm);
+   bộ lọc đang bật là nhãn nhỏ có ✕ ngay dưới hàng. Vừa khít 390px, không cuộn ngang. Chỉ dùng biến trong tokens.css. */
+.hi-stick-sentinel { height: 1px; margin-top: var(--sp-2); }
+.hi-stick { position: sticky; top: 0; z-index: 6; margin: 0 calc(-1 * var(--gutter)) var(--sp-3); padding: var(--sp-2) var(--gutter);
+  background: var(--bg); transition: box-shadow var(--dur-2) var(--ease); }
+.hi-stick.is-stuck { padding-top: calc(var(--safe-top) + var(--sp-2)); box-shadow: 0 1px 0 var(--line), 0 6px 12px -10px rgba(0, 0, 0, .35); }
+.hi-bar { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.hi-mon { flex: 1; min-width: 0; display: flex; align-items: center; height: 44px; border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--sh-1); }
+.hi-mon__step { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--ink-2); }
+.hi-mon__step:active:not(:disabled) { background: var(--surface-2); }
+.hi-mon__step:disabled { color: var(--ink-4, var(--ink-3)); opacity: .35; cursor: default; }
+.hi-mon__name { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 2px;
+  font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); font-variant-numeric: tabular-nums; }
+.hi-mon__name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hi-mon__name svg { flex: none; color: var(--ink-3); }
+.hi-filt { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 var(--sp-4) 0 var(--sp-3); border-radius: var(--r-pill);
+  background: var(--surface); box-shadow: var(--sh-1); font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--ink-2); }
+.hi-filt[aria-pressed="true"] { background: var(--select-bg); color: var(--select-ink); box-shadow: inset 0 0 0 1px var(--select-line); }
+.hi-filt__n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill); display: grid; place-items: center; background: var(--primary); color: var(--on-primary);
+  font-size: var(--fs-xs); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.hi-filt__n[hidden] { display: none; }
+.hi-active { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--sp-2) 0 0; }
+.hi-active[hidden] { display: none; }
+.hi-tag { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 10px; border-radius: var(--r-pill);
+  background: var(--select-bg); color: var(--select-ink); font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+.hi-tag span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hi-tag::after { content: ''; position: absolute; inset: -8px -2px; } /* vùng chạm ≥ 44px cao */
+.hi-tag--all { background: transparent; color: var(--primary-ink); }
+
+/* Tổng tháng gọn */
+.hi .hi-totals { margin: var(--sp-1) var(--sp-1) 0; }
+.hi .hi-sumlink { margin: 0 var(--sp-1); }
+
+/* Sheet Lọc: nhóm chip xuống dòng (không cuộn ngang), nút Xong dính đáy */
+.hi-fsheet .hi-fsec { margin-bottom: var(--sp-4); }
+.hi-fsheet .section-title { margin: 0 0 var(--sp-2); }
+.hi-fsheet .chips { flex-wrap: wrap; }
+.hi-fsheet__acts { position: sticky; bottom: calc(-1 * (var(--sp-5) + var(--safe-bottom))); display: grid; grid-template-columns: 1fr 2fr; gap: var(--sp-2); margin: 0;
+  padding: var(--sp-3) 0 calc(var(--sp-5) + var(--safe-bottom)); background: var(--surface); }
+
+/* Sheet Chọn tháng */
+.hi-msheet { list-style: none; margin: 0; padding: 0; }
+.hi-msheet__y { margin: var(--sp-3) var(--sp-1) var(--sp-1); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--ink-3); }
+.hi-msheet__y:first-child { margin-top: 0; }
+.hi-msheet__row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 48px; padding: 0 var(--sp-3); border-radius: var(--r-md); text-align: left;
+  font-variant-numeric: tabular-nums; }
+.hi-msheet__row span { flex: 1; }
+.hi-msheet__row small { color: var(--ink-3); font-size: var(--fs-xs); }
+.hi-msheet__row b { color: var(--primary-ink); }
+.hi-msheet__row[aria-pressed="true"] { background: var(--select-bg); color: var(--select-ink); font-weight: var(--fw-semibold); }
+.hi-msheet__row:active { background: var(--surface-2); }

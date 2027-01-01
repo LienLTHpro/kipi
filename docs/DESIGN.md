@@ -294,42 +294,33 @@ Trước → sau, những cặp R3 đánh "không đạt" hoặc "chói": viền
 
 ## 7. Bố cục từng màn
 
-### 7.1 Trang chủ: "Hôm nay mình còn bao nhiêu, và ghi nhanh" (bản gọn 2.13)
+### 7.1 Trang chủ: "Trang chủ = nhập + tuần/tháng đã tiêu + % hạn mức" (bản tối giản 2.14)
 
-Nguyên tắc: màn đầu không cuộn chỉ 5 khối; mỗi khối một ý; trạng thái nói bằng màu và thanh, không bằng câu. Tối đa **một** thông báo trên Trang chủ.
+Nguyên tắc (chủ sản phẩm, 1/1/2027: "show ra hết nhìn rối mắt"): Trang chủ chỉ để **ghi** và **nhìn đã tiêu bao nhiêu so với hạn mức**. Mọi thứ khác nằm ở trang **Tháng này** (`#/month`), người dùng tự vào tra. Vừa một màn 390×844, không cuộn. Trạng thái nói bằng **màu thanh** (xanh < 85% · vàng 85–100% · đỏ > 100%), không bằng câu cảnh báo.
 
-Màn đầu (390×844, không cuộn):
-1. **Đầu trang:** lời chào 18px, ngày 12px `ink-3`. Phải: chuông **Gợi ý** (số đếm) · cài đặt.
-2. **Thẻ Hôm nay (hero):** nhãn 13px + "Cách tính ›" · **một số 34px** · thanh 6px · **một dòng** 13px ("Đã tiêu 2tr / 779k hôm nay"). Vượt mức: số và thanh vàng đồng xu (không nền đỏ, không badge lặp nhãn). Tháng đã quá kế hoạch: số = phần quá.
-3. **3 ô** Tuần · Tháng · Để dành: nhãn 12 · số 17 kèm "/mức" 12 (tr/k) · thanh 4. Không dòng phụ ("còn N ngày" nằm trong aria và Báo cáo).
-4. **Một dòng thông báo** (44px, icon · câu ≤ 1 dòng · ›), chọn theo mức quan trọng: sắp thiếu tiền trả cố định > khoản vượt > thu thêm chưa chia > khoản 90% > gợi ý có số > động lực để dành > gợi ý phụ. Chạm hoặc chuông → sheet "Gợi ý" (câu đầy đủ + nút + Ẩn).
-5. **Khu ghi:** viên "Nói khoản chi" (mic) + 3 nút icon tròn 44px Gõ · Ảnh · Dán.
+1. **Đầu trang:** lời chào 18px, ngày 12px. Phải: chuông **Gợi ý** (số đếm; mọi gợi ý, cảnh báo theo khoản, thu thêm chưa chia, tổng kết, động lực để dành nằm ở đây) · cài đặt.
+2. **MỘT thẻ số liệu** (hero): "Tháng này đã tiêu" + khoảng ngày "5/12–4/1 ›" · số **40px** (tr/k) + "/ 10,1tr · 80%" 15px · thanh 8px · vạch mảnh · "Tuần này 8,1tr · 104%" một dòng với thanh 4px. Chạm thẻ → `#/month`. Không có số "hôm nay còn/vượt".
+   - Chưa có thu nhập/hạn mức: chỉ "Tháng này đã tiêu X" + nút **Thiết lập hạn mức** (sheet: Nhập thu nhập · Nhập thẳng ngân sách tháng).
+3. **(Tuỳ chọn) MỘT dòng gấp** 44px, chỉ khi: sắp thiếu tiền trả khoản cố định (→ sheet lịch chi) > khoản cần xác nhận hôm nay/quá hạn (→ `#/month?focus=due`).
+4. **Khu NHẬP** chiếm phần còn lại, ở giữa: nút mic 96px "Chạm để nói khoản chi" + 3 nút 44px **Gõ · Ảnh · Dán**. Nút mic ở tabbar giữ nguyên.
 
-Cuộn xuống:
-- **Theo khoản:** 3–4 khoản quan trọng nhất (có cảnh báo → nhịp Ngày → gần vượt), mỗi khoản **một dòng** 48px: icon · tên · thanh 4px · "còn X"/"vượt X"; chạm mở chi tiết; "Xem tất cả (n)". Câu "mẫu đang dùng / tính từ ngày…" ở sheet Cách tính.
-- **Cần xác nhận** (chỉ khi có việc cần bấm: quá hạn, hôm nay, thu trễ, đáo hạn).
-- **Sắp tới:** một dòng "Lương 5/1: để riêng 35,9tr cho 7 khoản cố định ›" (sheet có phần góp dần, số dư dự kiến) + mỗi mốc một dòng (ngày · tên · số).
-- **Gần đây:** 3 dòng.
-- **Thị trường:** một dòng mảnh không nền ở cuối trang (đây là lối vào duy nhất của màn Thị trường).
-- Thẻ chuỗi ngày chi trong mức → **Báo cáo** (mốc đang chạy).
-
-Thang: chữ 12 · 13 · 15 · 17 · 18 · 34; khoảng cách 4/8 (giữa khối màn đầu 8–12, giữa mục 24); bo góc hero 20 · thẻ 16 · ô/hàng 12 · viên 999.
+**Trang Tháng này** (`#/month`, nút ‹ về Trang chủ, tab Trang chủ sáng): Hôm nay (còn/vượt, mức mỗi ngày, **Cách tính**) → Cần xác nhận → Theo khoản (đủ danh sách, nhịp "Theo ngày/tuần/tháng", **Chuyển tiền giữa khoản**, Chỉnh hạn mức) → Sắp tới (lịch chi trả tới ngày nhận lương, để riêng) → Để dành tháng này → Gần đây (3 dòng + Lịch sử) → "Xem báo cáo tháng". Lối vào: thẻ số liệu Trang chủ, thẻ "Tháng này" ở Báo cáo.
+**Thị trường:** thẻ nhỏ "Thị trường ›" ở Báo cáo + dòng trong Cài đặt (không còn trên Trang chủ). Chuỗi ngày chi trong mức ở Báo cáo.
 
 ```
 ┌──────────────────────────────────┐
-│ Chào buổi sáng, Liên   (🔔2) (⚙) │
+│ Chào buổi sáng, Mai    (🔔2) (⚙) │
 │ Thứ 6, 01/01                     │
-│ ╭ Hôm nay đã vượt mức  Cách tính›╮│
-│ │ 1.221.000đ                     ││  34px, vàng khi vượt
-│ │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓       ││
-│ │ Đã tiêu 2tr / 779k hôm nay     ││
+│ ╭ Tháng này đã tiêu   5/12–4/1 ›╮│
+│ │ 8,1tr  / 10,1tr · 80%          ││ 40px; thanh 8 xanh/vàng/đỏ
+│ │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░       ││
+│ │ Tuần này 8,1tr · 104%  ━━━━━━  ││ thanh 4
 │ ╰────────────────────────────────╯│
-│ [Tuần này ][Tháng 5/12–4/1][Để dành]│ 7,9tr/7,4tr · thanh 4
-│ ▌🍜 Ăn uống tuần này đã vượt 1,4tr ›│ 1 dòng thông báo
-│ (🎙 Nói khoản chi      ) (⌨)(🖼)(📋)│
-│ Theo khoản        Xem tất cả (13)›│
-│ 🍜 Ăn uống  ━━━━━━━━  vượt 1,4tr │
-│ ☕ Cafe     ───────     còn 63k  │
+│ (▌🔔 Internet cần xác nhận hôm nay ›)│ chỉ khi gấp
+│                                  │
+│              ( 🎙 )              │ 96px
+│        Chạm để nói khoản chi     │
+│      (⌨ Gõ) (🖼 Ảnh) (📋 Dán)    │
 └────────── [tab 60 · FAB 56] ─────┘
 ```
 
@@ -369,10 +360,10 @@ Thứ tự khối:
 
 1. `page-head` "Lịch sử".
 2. Ô tìm kiếm dạng viên 44px.
-3. Một hàng bộ lọc: chip Tất cả/Chi/Thu, nút Hạng mục bên phải.
-4. Chip tháng cuộn ngang (không viền, tháng đang chọn có nền `primary-50`).
-5. Tổng tháng: 3 KPI không khung (nhãn 12, số 13–15). **Đề xuất:** đổi sang `.kpi-row`, bỏ ô thứ 3 ("23 khoản +16,5tr") hoặc chỉ giữ chênh lệch.
-6. Nhóm theo ngày: đầu nhóm 13px `ink-3`, mỗi nhóm một thẻ có hàng 56px. Dòng phụ **chỉ ghi hạng mục · giờ**, bỏ "Tài khoản ngân hàng", để thông tin đó trong chi tiết.
+3. **MỘT hàng cố định** (bản 2.14, dính trên khi cuộn, vừa 390px, không cuộn ngang): bộ chọn tháng viên 44px "‹ Tháng 5/12–4/1 ›" (chạm tên → sheet Chọn tháng, có "Mọi lúc"; năm khác thêm " · 2025") + nút **Lọc** (icon, số đếm bộ lọc đang bật) → sheet: Loại · Hạng mục chi/thu · Cho ai · Mức cần thiết · Ví · Nơi chi · Thẻ · Thiếu thông tin; chạm chip lọc ngay, nút "Xem N khoản".
+4. Bộ lọc đang bật: nhãn 28px có ✕ ngay dưới hàng (chỉ khi có), kèm "Bỏ hết" khi ≥ 2.
+5. Tổng: Đã chi · Đã thu (để dành khi có) + "Xem tổng kết tháng ›".
+6. Nhóm theo ngày: đầu nhóm 13px `ink-3`, mỗi nhóm một thẻ có hàng 56px. Dòng phụ **chỉ ghi hạng mục · giờ**.
 7. Nút "Xem thêm" (`btn--soft`) sau 30 khoản.
 
 ### 7.4 Báo cáo: "Tháng này tiêu vào đâu"

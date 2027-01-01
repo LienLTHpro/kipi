@@ -1,6 +1,6 @@
 // Service worker Kipi — offline-first cho khung app.
 // Đổi VERSION mỗi lần phát hành để máy người dùng tải bản mới và xóa cache cũ.
-const VERSION = 'kipi-v2.13.0';
+const VERSION = 'kipi-v2.14.0';
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const FONT_CACHE = 'kipi-fonts-v1';    // font ít đổi, giữ qua các phiên bản
@@ -30,6 +30,7 @@ const SHELL = [
   './css/base.css',
   './css/home.css',
   './css/reports.css',
+  './css/history.css',
   './css/settings.css',
   './css/market.css',
   './css/celebrate.css',
@@ -65,6 +66,7 @@ const SHELL = [
   './js/views/home.js',
   './js/views/market.js',
   './js/views/members.js',
+  './js/views/month.js',
   './js/views/onboarding.js',
   './js/views/pf-kit.js',
   './js/views/profile.js',

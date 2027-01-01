@@ -1,10 +1,9 @@
-// Trang chủ "mở là thấy" (docs/ba/HOME_DASHBOARD_YCPT.md §4, bản gọn 2.13 — docs/DESIGN.md §7.1):
-// màn đầu: lời chào (+ chuông Gợi ý) → Hôm nay (1 số + 1 dòng) → Tuần · Tháng · Để dành → tối đa 1 dòng thông báo → khu ghi (mic + Gõ/Ảnh/Dán);
-// cuộn: Theo khoản (3–4 khoản, 1 dòng) → Cần xác nhận → Sắp tới → Gần đây (3) → Thị trường 1 dòng.
+// Trang chủ tối giản (bản 2.14 — docs/DESIGN.md §7.1): "Trang chủ = nhập + tuần/tháng đã tiêu + % hạn mức".
+// Trang chủ: lời chào (+ chuông Gợi ý, cài đặt) → MỘT thẻ Tháng/Tuần đã tiêu + % hạn mức → (chỉ khi gấp) MỘT dòng → khu NHẬP (mic lớn + Gõ/Ảnh/Dán).
+// Trang "Tháng này" (#/month, renderMonth, js/views/month.js): Hôm nay (Cách tính) → Cần xác nhận → Theo khoản (đủ, nhịp, chuyển tiền) → Sắp tới → Để dành → Gần đây.
 // Số liệu chỉ lấy từ store.homeSummary() (Gói Lõi). Store cũ chưa có thì dùng bản dự phòng tại chỗ theo đúng công thức YCPT §3.
 import { money, moneyShort, moneyText, dateLabel, greeting, monthLabel, escapeHTML } from '../format.js';
 import { upcomingOf, monthPlanOf, warningText, cautiousOf, inSplit, isBaseSrc } from './reports.js';
-import { marketTeaser } from './market.js';
 import * as SCH from '../schedule.js';
 import { incomeBaseOf } from '../data/presets.js';
 import { COPY as PRAISE_COPY, NUDGE_LINES, fill as fillCopy, CELEBRATE_ENABLED } from '../data/praise.js';
@@ -313,9 +312,16 @@ export function budgetPlanOf(store, ym, now = new Date()) {
 export { sortCats };
 
 // ================================================================ Màn hình
-export function render(root, ctx) {
+// Bản 2.14 (tối giản): Trang chủ = nhập + tuần/tháng đã tiêu + % hạn mức. Mọi khối chi tiết chuyển sang #/month ("Tháng này").
+/** Trang chủ. */
+export function render(root, ctx) { return renderDash(root, ctx, 'home'); }
+/** Trang "Tháng này" (#/month): Hôm nay · Theo khoản · Cần xác nhận · Sắp tới · Để dành · Gần đây. */
+export function renderMonth(root, ctx) { return renderDash(root, ctx, 'month'); }
+
+function renderDash(root, ctx, MODE) {
   const { store, ui } = ctx;
-  root.classList.add('home');
+  const IS_HOME = MODE === 'home';
+  root.classList.add('home', IS_HOME ? 'home--min' : 'mo');
   // tải sẵn luồng ghi nhận để mở nhanh (giữ được "cú chạm" cho mic trên Safari)
   import('./capture.js').catch(() => {});
 
@@ -400,12 +406,15 @@ export function render(root, ctx) {
     const wfs = noTx ? [] : windfallsOf(ym, now);
     try { if ('setAppBadge' in navigator) { if (overdue) navigator.setAppBadge(overdue); else navigator.clearAppBadge?.(); } } catch { /* bỏ qua */ }
 
-    NOTES = blank ? [] : collectNotes(h, now, { tl, wfs, noTx });
-    const top = NOTES[0] || null;
+    NOTES = blank ? [] : collectNotes(h, now, { tl, wfs, noTx, upcoming });
     const recent = allTx.slice(0, 3);
     const demo = has(store, 'isDemo') && store.isDemo();
 
-    root.innerHTML = `
+    const pieces = IS_HOME ? homeHTML() : monthHTML();
+    function homeHTML() {
+      // Trang chủ tối giản: đầu trang · MỘT thẻ tháng/tuần · (tuỳ chọn) MỘT dòng gấp · khu NHẬP
+      const urgent = blank ? null : urgentOf(h, now, { tl, upcoming });
+      return `
       ${demo ? `<div class="banner banner--brand home-strip" role="status"><span class="banner__msg">Đang xem dữ liệu mẫu</span><button type="button" class="banner__action" data-exit-demo>Thoát</button></div>` : ''}
       ${storageStripHTML()}
       <header class="home-head">
@@ -416,30 +425,40 @@ export function render(root, ctx) {
         ${blank ? '' : `<button type="button" class="icon-btn home-bell" data-notes aria-label="Gợi ý${NOTES.length ? ` (${NOTES.length})` : ''}">${ui.icon('bell', 22)}${NOTES.length ? `<span class="home-bell__n" aria-hidden="true">${NOTES.length > 9 ? '9+' : NOTES.length}</span>` : ''}</button>`}
         <a class="icon-btn" href="#/settings" aria-label="Cài đặt">${ui.icon('settings', 22)}</a>
       </header>
-
-      ${blank ? blankHTML() : `${heroHTML(h, now)}${tilesHTML(h, now)}`}
-      ${top ? noteLineHTML(top) : ''}
-      ${noTx ? micCardHTML() : captureHTML()}
-      ${noTx ? '<p class="home-guide">Cứ nói hoặc gõ như bình thường, Kipi sẽ nhận ra số tiền, hạng mục và ghi giúp bạn.</p>' : ''}
-
-      ${!blank && status !== 'no-income' ? catsHTML(h) : ''}
+      ${sumCardHTML(h, now, allTx)}
+      ${urgent ? urgentHTML(urgent) : ''}
+      ${bigCaptureHTML(noTx)}`;
+    }
+    function monthHTML() {
+      const p = h?.plan;
+      const range = p && p.payday && p.from && p.to ? `${dm(p.from)}–${dm(p.to)}` : monthLabel(ym);
+      const dl = Number(h?.month?.daysLeft ?? h?.today?.daysLeft ?? 0);
+      return `
+      <header class="page-head mo-head">
+        <a class="icon-btn" href="#/home" aria-label="Về Trang chủ">${ui.icon('back', 20)}</a>
+        <div class="mo-head__t"><h1>Tháng này</h1><p class="mo-head__sub">${escapeHTML(range)}${dl > 0 && status !== 'no-income' ? ` · còn ${dl} ngày` : ''}</p></div>
+        ${blank ? '' : `<button type="button" class="icon-btn home-bell" data-notes aria-label="Gợi ý${NOTES.length ? ` (${NOTES.length})` : ''}">${ui.icon('bell', 22)}${NOTES.length ? `<span class="home-bell__n" aria-hidden="true">${NOTES.length > 9 ? '9+' : NOTES.length}</span>` : ''}</button>`}
+      </header>
+      <h2 class="section-title mo-sec">Hôm nay</h2>
+      ${blank ? blankHTML() : heroHTML(h, now)}
       ${upcoming.length ? `
-      <section class="home-sec-wrap" aria-label="Cần xác nhận">
+      <section class="home-sec-wrap" id="mo-due" aria-label="Cần xác nhận">
         <div class="home-sec"><h2 class="section-title">Cần xác nhận</h2>
           ${upcoming.length >= 3 ? `<a class="home-link" href="#/recurring">Xem tất cả (${upcoming.length}) ${ui.icon('chevron', 14)}</a>` : ''}</div>
-        <div class="card card--flush home-due"><ul class="list">${upcoming.slice(0, 2).map((u) => (u.kind === 'late-in' ? lateHTML(u) : u.kind === 'maturity' ? maturityHTML(u) : dueHTML(u))).join('')}</ul></div>
+        <div class="card card--flush home-due"><ul class="list">${upcoming.slice(0, 4).map((u) => (u.kind === 'late-in' ? lateHTML(u) : u.kind === 'maturity' ? maturityHTML(u) : dueHTML(u))).join('')}</ul></div>
       </section>` : ''}
+      ${!blank && status !== 'no-income' ? catsHTML(h, { all: true }) : ''}
       ${showTl ? timelineHTML(tl) : ''}
-
+      ${!blank && h ? saveHTML(h) : ''}
       ${recent.length ? `
       <section aria-label="Gần đây">
         <div class="home-sec"><h2 class="section-title">Gần đây</h2>
-          <a class="home-link" href="#/history">Xem tất cả ${ui.icon('chevron', 14)}</a></div>
+          <a class="home-link" href="#/history">Lịch sử ${ui.icon('chevron', 14)}</a></div>
         <div class="card card--flush home-recent"><ul class="list">${recent.map(rowHTML).join('')}</ul></div>
       </section>` : ''}
-
-      ${marketTeaser({ store, compact: true })}
-    `;
+      <a class="mo-foot" href="#/reports">Xem báo cáo tháng ${ui.icon('chevron', 14)}</a>`;
+    }
+    root.innerHTML = pieces;
 
     // ---- sự kiện
     root.querySelectorAll('[data-cap]').forEach((b) => b.addEventListener('click', () => { ui.vibrate(8); ui.emit('capture:open', b.dataset.cap); }));
@@ -461,6 +480,12 @@ export function render(root, ctx) {
       try { (await import('./capture.js')).openMaturity(ctx, b.dataset.mature); } catch (e) { console.error(e); }
     }));
     root.querySelectorAll('[data-notes], [data-note-open]').forEach((b) => b.addEventListener('click', () => openNotes()));
+    const sumCard = root.querySelector('[data-sum]');
+    sumCard?.addEventListener('click', (e) => { if (!e.target.closest('a, button')) ctx.navigate('month'); });
+    sumCard?.addEventListener('keydown', (e) => { if (e.target === sumCard && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ctx.navigate('month'); } });
+    root.querySelector('[data-setup]')?.addEventListener('click', setupLimit);
+    root.querySelector('[data-urgent]')?.addEventListener('click', (e) => { e.preventDefault(); urgentRun?.(); });
+    root.querySelector('[data-env-move]')?.addEventListener('click', () => pickEnvMove(H));
     root.querySelector('[data-exit-demo]')?.addEventListener('click', () => {
       try { store.exitDemo(); ui.toast('Đã thoát dữ liệu mẫu'); ctx.navigate(store.settings().onboarded ? 'home' : 'onboarding'); } catch (e) { console.warn(e); }
     });
@@ -471,8 +496,16 @@ export function render(root, ctx) {
 
   // ---------------------------------------------------------------- Thông báo: gom một chỗ, Trang chủ chỉ hiện 1 dòng (cái quan trọng nhất)
   /** → [{ key, rank, tone: 'over'|'warn'|'info', icon, short (≤ 1 dòng), text (đầy đủ, trong sheet), acts: [{ label, run, primary }], dismiss?, dismissLabel? }] */
-  function collectNotes(h, now, { tl, wfs, noTx }) {
+  function collectNotes(h, now, { tl, wfs, noTx, upcoming = [] }) {
     const out = [];
+    // 0) khoản cần xác nhận (quá hạn, hôm nay, thu trễ, đáo hạn): danh sách đầy đủ ở trang Tháng này
+    const dueNow = upcoming.filter(isDueNow);
+    if (dueNow.length) {
+      const one = dueNow.length === 1 ? dueName(dueNow[0]) : '';
+      out.push({ key: 'due-now', rank: 95, tone: 'warn', icon: '🔔', short: one ? `${one} cần xác nhận hôm nay` : `${dueNow.length} khoản cần xác nhận`,
+        text: one ? `${one} cần xác nhận hôm nay. Bấm "Đã trả" hoặc "Đã nhận" để sổ khớp với thực tế.` : `Có ${dueNow.length} khoản định kỳ cần xác nhận (đến hạn hoặc quá hạn). Bấm "Đã trả" hoặc "Đã nhận" để sổ khớp với thực tế.`,
+        acts: [{ label: 'Xem', primary: true, run: () => ctx.navigate('month?focus=due') }] });
+    }
     const status = h?.status || 'no-income';
     // 1) sắp thiếu tiền trả khoản cố định
     if (tl?.firstShort) {
@@ -536,13 +569,6 @@ export function render(root, ctx) {
     return { key: `nudge:${f.ym}`, rank: 25, tone: 'info', icon: f.info.emoji || '🐷', short: firstSentence(text), text, acts: [],
       dismiss: () => { if (has(store, 'dismissSavingsNudge')) store.dismissSavingsNudge(f.ym); }, dismissLabel: PRAISE_COPY.nudgeHide || 'Ẩn' };
   }
-  function noteLineHTML(n) {
-    return `<button type="button" class="home-note is-${n.tone}" data-note-open aria-label="${escapeHTML(n.short)}. Xem gợi ý">
-      <span class="home-note__ic" aria-hidden="true">${escapeHTML(n.icon)}</span>
-      <span class="home-note__t">${escapeHTML(n.short)}</span>
-      <span class="home-note__go" aria-hidden="true">${ui.icon('chevron', 16)}</span>
-    </button>`;
-  }
   function openNotes() {
     const box = document.createElement('div');
     box.className = 'home-notes';
@@ -558,6 +584,135 @@ export function render(root, ctx) {
       sh.close(); NOTES[i]?.acts[j]?.run();
     }));
     box.querySelectorAll('[data-nd]').forEach((b) => b.addEventListener('click', () => { const n = NOTES[Number(b.dataset.nd)]; sh.close(); n?.dismiss?.(); }));
+  }
+
+  // ---------------------------------------------------------------- Trang chủ tối giản (2.14)
+  /** Mức trạng thái theo % đã dùng: xanh < 85% · vàng 85–100% · đỏ > 100%. */
+  const lvlOf = (spent, budget) => (!(budget > 0) ? '' : spent > budget ? 'is-over' : spent / budget >= 0.85 ? 'is-warn' : 'is-ok');
+  const pctOf = (spent, budget) => (budget > 0 ? Math.round((spent / budget) * 100) : 0);
+  /** MỘT thẻ: "Tháng này đã tiêu" số to · "/ hạn mức · %" · thanh; dưới là "Tuần này" một dòng có thanh mảnh. Chạm → #/month. */
+  function sumCardHTML(h, now, allTx) {
+    const st = h?.status || 'no-income';
+    const p = h?.plan || {};
+    const range = p.payday && p.from && p.to ? `${dm(p.from)}–${dm(p.to)}` : '';
+    const mSpent = Math.round(Number(h?.month?.spent) || 0);
+    const mBud = Math.round(Number(h?.month?.budget) || 0);
+    const chev = `<span class="hm-sum__go" aria-hidden="true">${range ? `<span>${range}</span>` : ''}${ui.icon('chevron', 16)}</span>`;
+    const head = `<div class="hm-sum__top"><p class="hm-sum__label">Tháng này đã tiêu</p>${chev}</div>`;
+    // Chưa có thu nhập / hạn mức (hoặc thu nhập chưa đủ cho khoản cố định): chỉ số đã tiêu + nút thiết lập
+    if (st === 'no-income' || !(mBud > 0)) {
+      const short = st === 'short';
+      return `<section class="card card--hero hm-sum hm-sum--setup" data-sum role="link" tabindex="0" aria-label="Tháng này đã tiêu ${moneyShort(mSpent)}. Chạm để xem chi tiết tháng">
+        ${head}
+        <p class="hm-sum__amt money">${moneyShort(mSpent)}</p>
+        ${short ? `<p class="hm-sum__note">Thu nhập tháng này chưa đủ cho khoản cố định và để dành, còn thiếu ${moneyShort(p.shortBy)}</p>` : ''}
+        <button type="button" class="btn btn--sm hm-sum__setup" data-setup>${short ? 'Xem lại hạn mức' : 'Thiết lập hạn mức'}</button>
+      </section>`;
+    }
+    const mPct = pctOf(mSpent, mBud);
+    const mLvl = lvlOf(mSpent, mBud);
+    const w = h.week || {};
+    const wSpent = Math.round(Number(w.spent) || 0), wBud = Math.round(Number(w.budget) || 0);
+    const wPct = pctOf(wSpent, wBud);
+    const wLvl = lvlOf(wSpent, wBud);
+    const bar = (pct, lvl, cls, label) => `<div class="${cls} ${lvl}" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, pct)}"><span style="width:${Math.min(100, Math.max(pct > 0 ? 2 : 0, pct))}%"></span></div>`;
+    const lvlWord = (l) => (l === 'is-over' ? ', đã vượt hạn mức' : l === 'is-warn' ? ', sắp chạm hạn mức' : '');
+    const aria = `Tháng này đã tiêu ${moneyShort(mSpent)} trên ${moneyShort(mBud)}, ${mPct}%${lvlWord(mLvl)}. Tuần này ${moneyShort(wSpent)}${wBud > 0 ? `, ${wPct}%${lvlWord(wLvl)}` : ''}. Chạm để xem chi tiết tháng`;
+    return `<section class="card card--hero hm-sum ${mLvl}" data-sum role="link" tabindex="0" aria-label="${escapeHTML(aria)}">
+      ${head}
+      <p class="hm-sum__amt money" aria-hidden="true"><b>${moneyShort(mSpent)}</b><span class="hm-sum__of">/ ${moneyShort(mBud)} · <span class="hm-sum__pct">${mPct}%</span></span></p>
+      ${bar(mPct, mLvl, 'hm-sum__bar', 'Phần trăm hạn mức tháng đã dùng')}
+      ${wBud > 0 || wSpent > 0 ? `<div class="hm-sum__wk ${wLvl}" aria-hidden="true">
+        <span class="hm-sum__wkl">Tuần này</span>
+        <span class="hm-sum__wkv money"><b>${moneyShort(wSpent)}</b>${wBud > 0 ? ` · <span class="hm-sum__pct">${wPct}%</span>` : ''}</span>
+        ${wBud > 0 ? bar(wPct, wLvl, 'hm-sum__wkbar', 'Phần trăm hạn mức tuần đã dùng') : ''}
+      </div>` : ''}
+    </section>`;
+  }
+  /** Khu NHẬP ở giữa màn: nút mic lớn + 3 nút nhỏ Gõ · Ảnh · Dán. */
+  function bigCaptureHTML(noTx) {
+    const b = (cap, icon, label, aria) => `<button type="button" class="hm-cap__alt" data-cap="${cap}" aria-label="${aria}"><span aria-hidden="true">${ui.icon(icon, 18)}</span>${label}</button>`;
+    return `<section class="hm-cap" aria-label="Ghi khoản chi">
+      <button type="button" class="hm-cap__mic" data-cap="voice">
+        <span class="hm-cap__ring" aria-hidden="true"></span>
+        <span class="hm-cap__core" aria-hidden="true">${ui.icon('mic', 34)}</span>
+        <span class="hm-cap__t">Chạm để nói khoản chi</span>
+        <span class="hm-cap__s">${noTx ? 'Thử nói “Ăn phở 45k”' : 'Nói liền nhiều khoản cũng được'}</span>
+      </button>
+      <div class="hm-cap__alts">${b('text', 'keyboard', 'Gõ', 'Gõ khoản chi')}${b('photo', 'image', 'Ảnh', 'Ảnh hoá đơn')}${b('paste', 'paste', 'Dán', 'Dán tin nhắn')}</div>
+    </section>`;
+  }
+  /** MỘT dòng gấp (chỉ khi có): sắp thiếu tiền trả khoản cố định > khoản cần xác nhận hôm nay/quá hạn. Còn lại vào chuông. */
+  let urgentRun = null;
+  function isDueNow(u) { return u.kind === 'late-in' || u.status === 'qua-han' || u.status === 'tre' || (u.kind === 'maturity' ? u.daysLeft <= 0 : Number(u.daysLeft) <= 0); }
+  function dueName(u) { return u.kind === 'maturity' ? (u.source?.name || 'Sổ tiết kiệm') : (u.source?.name || (u.kind === 'in' || u.kind === 'late-in' ? 'Khoản thu' : 'Khoản chi')); }
+  function urgentOf(h, now, { tl, upcoming }) {
+    urgentRun = null;
+    if (tl?.firstShort) {
+      const f = tl.firstShort, gap = r1k(-f.balance) || 1000;
+      urgentRun = openTimeline;
+      return { tone: 'warn', icon: '⚠️', text: `Ngày ${dm(f.date)} có thể thiếu ${moneyShort(gap)} để trả ${f.name}` };
+    }
+    const dueNow = upcoming.filter(isDueNow);
+    if (dueNow.length) {
+      urgentRun = () => ctx.navigate('month?focus=due');
+      const late = dueNow.some((u) => u.status === 'qua-han' || u.status === 'tre' || u.kind === 'late-in' || u.daysLeft < 0);
+      return { tone: late ? 'warn' : 'info', icon: '🔔', text: dueNow.length === 1 ? `${dueName(dueNow[0])} cần xác nhận${late ? '' : ' hôm nay'}` : `${dueNow.length} khoản cần xác nhận` };
+    }
+    return null;
+  }
+  function urgentHTML(u) {
+    return `<button type="button" class="hm-urgent is-${u.tone}" data-urgent>
+      <span class="hm-urgent__ic" aria-hidden="true">${escapeHTML(u.icon)}</span><span class="hm-urgent__t">${escapeHTML(u.text)}</span>${ui.icon('chevron', 14)}</button>`;
+  }
+  /** Chưa có thu nhập/hạn mức: chọn cách đặt hạn mức tháng. */
+  function setupLimit() {
+    if (H?.status === 'short') { openPlan(); return; }
+    const s = ui.sheet({ title: 'Thiết lập hạn mức', content: `<p class="hm-setup__lead">Kipi cần biết tháng này nhà mình tiêu được bao nhiêu để tính % hạn mức.</p>
+      <div class="sheet__actions">
+        <a class="btn btn--primary btn--block" href="#/profile?section=incomes" data-go>Nhập thu nhập hằng tháng</a>
+        <button type="button" class="btn btn--outline btn--block" data-manual2>Nhập thẳng ngân sách tháng</button>
+      </div>
+      <p class="hint hm-setup__hint">Nhập thu nhập: Kipi trừ khoản cố định và để dành, phần còn lại là tiền tiêu trong tháng.</p>` });
+    s.body.querySelector('[data-go]').addEventListener('click', () => s.close());
+    s.body.querySelector('[data-manual2]').addEventListener('click', () => { s.close(); manualBudget(); });
+  }
+  /** Trang Tháng này: "Để dành tháng này" (chuyển từ ô Để dành của Trang chủ cũ). */
+  function saveHTML(h) {
+    const saving = h.saving || {};
+    const planned = Number(saving.planned) || 0, done = Number(saving.done) || 0;
+    if (!planned && !done) return `<section class="home-sec-wrap" aria-label="Để dành tháng này">
+      <div class="home-sec"><h2 class="section-title">Để dành tháng này</h2></div>
+      <a class="card mo-save" href="#/goals"><span class="mo-save__t">Chưa đặt mục tiêu để dành</span><span class="mo-save__go">Đặt mục tiêu ${ui.icon('chevron', 14)}</span></a></section>`;
+    let val, of, pct = null, later = false;
+    if (saving.fromStart && planned > 0 && done <= 0 && saving.nextFrom) { val = moneyShort(planned); of = `từ ${dm(saving.nextFrom)}`; later = true; }
+    else {
+      const goal = saving.fromStart && saving.plannedPeriod ? saving.plannedPeriod : planned;
+      val = `${moneyShort(done)}${goal > 0 && done >= goal ? ' ✓' : ''}`; of = goal ? `/ ${moneyShort(goal)}` : ''; pct = goal ? Math.min(100, (done / goal) * 100) : null;
+    }
+    return `<section class="home-sec-wrap" aria-label="Để dành tháng này">
+      <div class="home-sec"><h2 class="section-title">Để dành tháng này</h2><a class="home-link" href="#/goals">Mục tiêu ${ui.icon('chevron', 14)}</a></div>
+      <a class="card mo-save" href="#/goals" aria-label="${escapeHTML(later ? `Để dành ${val} mỗi tháng, bắt đầu ${of}` : `Để dành ${val} ${of}`)}">
+        <span class="mo-save__v money"><b>${val}</b> <small>${of}</small></span>
+        ${later ? '<span class="mo-save__s">Tháng này bắt đầu giữa chừng nên để dành tính từ tháng sau</span>' : ''}
+        ${pct != null ? `<span class="mo-save__bar" aria-hidden="true"><span style="width:${pct}%"></span></span>` : ''}
+      </a></section>`;
+  }
+  /** "Chuyển tiền giữa khoản": chọn khoản nhận rồi mở sheet chuyển (budgets.openEnvMove). */
+  function pickEnvMove(h) {
+    const rows = (h?.envelopes?.rows || h?.categoriesAll || []).filter((r) => r.enabled !== false && (r.budget > 0 || r.spent > 0));
+    if (!rows.length) return;
+    const box = document.createElement('div');
+    box.innerHTML = `<p class="hm-setup__lead">Chuyển tiền vào khoản nào?</p><ul class="list mo-pick">${sortCats(rows).map((r) => {
+      const v = envNow(r);
+      return `<li><button type="button" class="row row--tap" data-to="${escapeHTML(r.categoryId)}"><span class="row__icon" aria-hidden="true">${escapeHTML(r.icon || '•')}</span>
+        <span class="row__main"><span class="row__title">${escapeHTML(r.name)}</span><span class="row__sub">${v.left < 0 ? `vượt ${moneyShort(-v.left)}` : `còn ${moneyShort(v.left)}`} ${v.unit}</span></span></button></li>`;
+    }).join('')}</ul>`;
+    const sh = ui.sheet({ title: 'Chuyển tiền giữa khoản', content: box });
+    box.querySelectorAll('[data-to]').forEach((b) => b.addEventListener('click', async () => {
+      sh.close();
+      try { (await import('./budgets.js')).openEnvMove(ctx, b.dataset.to); } catch (e) { console.error(e); }
+    }));
   }
 
   // ---------------------------------------------------------------- khối 1: Hôm nay (MỘT con số + MỘT dòng phụ; trạng thái bằng màu và thanh)
@@ -612,44 +767,6 @@ export function render(root, ctx) {
     </section>`;
   }
 
-  // ---------------------------------------------------------------- khối 2: 3 ô — nhãn · số (tr/k) · thanh (FLEX_ENVELOPES_YCPT §6)
-  function tilesHTML(h, now) {
-    const { week, month, saving, plan } = h;
-    const noInc = h.status === 'no-income';
-    const tile = ({ href, label, val, of = '', pct = null, cls = '', aria }) => `<a class="home-tile ${cls}" href="${href}" aria-label="${escapeHTML(aria)}">
-      <span class="home-tile__label">${label}</span>
-      <span class="home-tile__val money"><b>${val}</b>${of ? `<small>${of}</small>` : ''}</span>
-      <span class="home-tile__bar${pct == null ? ' is-empty' : ''}" aria-hidden="true"><span style="width:${pct == null ? 0 : Math.max(0, Math.min(100, pct))}%"></span></span>
-    </a>`;
-    const lvl = (spent, budget) => (budget > 0 && spent > budget ? 'is-over' : budget > 0 && spent / budget >= 0.85 ? 'is-warn' : '');
-    // Tuần: còn ≤ 1 ngày (trùng hôm nay) → ngân sách tuần tới để chuẩn bị
-    const nw = !noInc && h.nextWeek && h.nextWeek.budget > 0 ? h.nextWeek : null;
-    const wk = nw
-      ? tile({ href: '#/reports?period=week', label: 'Tuần tới', val: moneyShort(nw.budget), of: `từ ${dm(nw.from)}`, aria: `Tuần tới, từ thứ Hai ${dm(nw.from)}, có ${moneyShort(nw.budget)} tiền tiêu` })
-      : tile({ href: '#/reports?period=week', label: 'Tuần này', val: moneyShort(week.spent), of: noInc ? '' : `/${moneyShort(week.budget)}`,
-        pct: noInc ? null : week.budget > 0 ? (week.spent / week.budget) * 100 : 0, cls: noInc ? '' : lvl(week.spent, week.budget),
-        aria: noInc ? `Tuần này đã tiêu ${moneyShort(week.spent)}` : `Tuần này đã tiêu ${moneyShort(week.spent)} trên ${moneyShort(week.budget)}${week.daysLeft > 1 ? `, còn ${week.daysLeft} ngày` : ''}` });
-    // PAYCYCLE_YCPT §3.1: tháng chi tiêu theo ngày lương hiện khoảng ngày (VD "Tháng 5/12–4/1")
-    const mLabel = plan.payday && plan.from && plan.to ? `Tháng ${dm(plan.from)}–${dm(plan.to)}` : 'Tháng này';
-    const dl = Number(month.daysLeft ?? h.today?.daysLeft ?? 0);
-    const mo = tile({ href: '#/reports', label: mLabel, val: moneyShort(month.spent), of: noInc ? '' : `/${moneyShort(month.budget)}`,
-      pct: noInc ? null : month.budget > 0 ? (month.spent / month.budget) * 100 : 0, cls: noInc ? '' : lvl(month.spent, month.budget),
-      aria: noInc ? `${mLabel} đã tiêu ${moneyShort(month.spent)}` : `${mLabel} đã tiêu ${moneyShort(month.spent)} trên ${moneyShort(month.budget)}${month.boost > 0 ? `, gồm ${moneyShort(month.boost)} từ thưởng` : ''}${dl > 0 ? `, còn ${dl} ngày` : ''}` });
-    // Để dành: bắt đầu giữa tháng và chưa để dành → "từ ngày lương sau"; đã có → mục tiêu theo tỷ lệ ngày
-    const planned = Number(saving.planned) || 0, done = Number(saving.done) || 0;
-    let sv;
-    if (saving.fromStart && planned > 0 && done <= 0 && saving.nextFrom) {
-      sv = tile({ href: '#/goals', label: 'Để dành', val: moneyShort(planned), of: `từ ${dm(saving.nextFrom)}`, cls: 'home-tile--save home-tile--later',
-        aria: `Để dành bắt đầu từ tháng sau, ${moneyShort(planned)} mỗi tháng từ ${dm(saving.nextFrom)}` });
-    } else {
-      const goal = saving.fromStart && saving.plannedPeriod ? saving.plannedPeriod : planned;
-      const ok = goal > 0 && done >= goal;
-      sv = tile({ href: '#/goals', label: 'Để dành', val: `${moneyShort(done)}${ok ? ' ✓' : ''}`, of: goal ? `/${moneyShort(goal)}` : '',
-        pct: goal ? (done / goal) * 100 : null, cls: 'home-tile--save', aria: goal ? `Để dành ${moneyShort(done)} trên kế hoạch ${moneyShort(goal)}` : `Để dành ${moneyShort(done)}` });
-    }
-    return `<section class="home-tiles-wrap" aria-label="Tuần, tháng, để dành"><div class="home-tiles">${wk}${mo}${sv}</div></section>`;
-  }
-
   // ---------------------------------------------------------------- khối 3: Theo khoản — 3–4 khoản quan trọng nhất, mỗi khoản 1 dòng
   /** Số của một khoản theo nhịp: Ngày → hôm nay · Tuần → tuần này · Tháng → tháng này. */
   function envNow(c) {
@@ -673,13 +790,14 @@ export function render(root, ctx) {
     };
     return { list: rows.map((r) => [r, score(r)]).sort((a, b) => b[1] - a[1]).slice(0, n).map(([r]) => r), total: h.categoriesTotal || rows.length };
   }
-  function catsHTML(h) {
-    const { list, total } = topEnvelopes(h);
+  function catsHTML(h, { all = false } = {}) {
+    const { list, total } = topEnvelopes(h, all ? 99 : 4);
     if (!list.length) return '';
     return `<section class="home-cats-wrap" aria-label="Ngân sách theo khoản">
       <div class="home-sec"><h2 class="section-title">Theo khoản</h2>
-        <a class="home-link" href="#/budgets">Xem tất cả${total > list.length ? ` (${total})` : ''} ${ui.icon('chevron', 14)}</a></div>
+        <a class="home-link" href="#/budgets">${all ? 'Chỉnh hạn mức' : `Xem tất cả${total > list.length ? ` (${total})` : ''}`} ${ui.icon('chevron', 14)}</a></div>
       <div class="card card--flush home-envs"><ul class="list">${list.map(envRowHTML).join('')}</ul></div>
+      ${all && has(store, 'envelopes') ? `<button type="button" class="btn btn--outline btn--block mo-move" data-env-move>Chuyển tiền giữa khoản</button>` : ''}
     </section>`;
   }
   function envRowHTML(c) {
@@ -692,13 +810,13 @@ export function render(root, ctx) {
     const nm = c.name || cat?.name || c.categoryId;
     return `<li><a class="home-env ${cls}" href="#/budgets?cat=${encodeURIComponent(c.categoryId)}" aria-label="${escapeHTML(`${nm}: ${v.unit} ${right}, đã tiêu ${moneyShort(v.spent)} trên ${moneyShort(v.budget)}`)}">
       <span class="home-env__ic" aria-hidden="true">${escapeHTML(icon)}</span>
-      <span class="home-env__name">${escapeHTML(nm)}</span>
+      <span class="home-env__name">${escapeHTML(nm)}${IS_HOME ? '' : `<small class="home-env__cad">Theo ${(CAD_NAME[c.cadence] || 'Tháng').toLowerCase()}</small>`}</span>
       <span class="home-env__bar" aria-hidden="true"><span style="width:${Math.min(100, ratio * 100)}%"></span></span>
       <span class="home-env__left money">${right}</span>
     </a></li>`;
   }
 
-  // ---------------------------------------------------------------- khối 4: khu ghi — mic + Gõ · Ảnh · Dán thành hàng icon
+  // ---------------------------------------------------------------- Nút của gợi ý
   /** Nút của gợi ý: chuyển hạn mức giữa khoản · chuyển phần dư sang để dành (giao dịch de-danh, có hoàn tác) · giảm để dành → sheet Cách tính. */
   function tipAction(a) {
     if (!a) return;
@@ -719,28 +837,6 @@ export function render(root, ctx) {
       return;
     }
     if (a.kind === 'reduce-saving') openPlan();
-  }
-  function captureHTML() {
-    const b = (cap, icon, label) => `<button type="button" class="home-cap__btn" data-cap="${cap}" aria-label="${label}" title="${label}">${ui.icon(icon, 20)}</button>`;
-    return `<section class="home-cap" aria-label="Ghi khoản chi">
-      <button type="button" class="home-cap__mic" data-cap="voice"><span class="home-cap__micic" aria-hidden="true">${ui.icon('mic', 18)}</span>Nói khoản chi</button>
-      ${b('text', 'keyboard', 'Gõ')}${b('photo', 'image', 'Ảnh hoá đơn')}${b('paste', 'paste', 'Dán tin nhắn')}
-    </section>`;
-  }
-  /** Thẻ mic to: chỉ cho người chưa có giao dịch nào (YCPT §4.4). */
-  function micCardHTML() {
-    return `<section class="home-quick home-quick--new" aria-label="Ghi khoản đầu tiên">
-      <button class="home-mic" data-cap="voice">
-        <span class="home-mic__ring" aria-hidden="true"></span>
-        <span class="home-mic__icon">${ui.icon('mic', 30)}</span>
-        <span class="home-mic__text"><b>Nhấn để nói khoản chi</b><small>Thử nói “Ăn phở 45k”</small></span>
-      </button>
-      <div class="home-alt">
-        <button class="home-alt__btn" data-cap="text"><span class="home-alt__ic">${ui.icon('keyboard', 18)}</span>Gõ</button>
-        <button class="home-alt__btn" data-cap="photo"><span class="home-alt__ic">${ui.icon('image', 18)}</span>Ảnh</button>
-        <button class="home-alt__btn" data-cap="paste"><span class="home-alt__ic">${ui.icon('paste', 18)}</span>Dán</button>
-      </div>
-    </section>`;
   }
   // ---------------------------------------------------------------- sheet "Cách tính" (FLEX_ENVELOPES_YCPT §2; thay "Kế hoạch tháng" YCPT §4.3)
   const CAD_NAME = { day: 'Ngày', week: 'Tuần', month: 'Tháng' };
@@ -1417,6 +1513,7 @@ export function render(root, ctx) {
   }
 
   draw();
+  if (!IS_HOME && ctx.params?.focus === 'due') requestAnimationFrame(() => root.querySelector('#mo-due, .home-tl-wrap')?.scrollIntoView({ block: 'start' }));
   const unsub = store.subscribe(() => { if (root.isConnected) draw(); });
   return () => { try { unsub?.(); } catch { /* bỏ qua */ } };
 }

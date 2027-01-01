@@ -4,6 +4,7 @@ import ui, { icon } from './ui.js';
 
 const ROUTES = {
   home: () => import('./views/home.js'),
+  month: () => import('./views/month.js'),   // Tháng này (2.14): các khối đã rời Trang chủ tối giản
   history: () => import('./views/history.js'),
   reports: () => import('./views/reports.js'),
   settings: () => import('./views/settings.js'),
@@ -92,7 +93,9 @@ function parseHash() {
   return { name: ROUTES[name] ? name : 'home', params };
 }
 
-function renderTabbar(active) {
+const TAB_OF = { month: 'home' };   // trang con sáng tab cha
+function renderTabbar(active0) {
+  const active = TAB_OF[active0] || active0;
   tabbar.hidden = NO_TABBAR.has(active);
   document.body.classList.toggle('no-tabbar', tabbar.hidden);
   tabbar.innerHTML = TABS.map((t) => t.id === 'fab'
