@@ -8,7 +8,7 @@ import { data, ring, switchHTML, monthlyOf, download } from './pf-kit.js';
 import { COPY as PC, CELEBRATE_ENABLED } from '../data/praise.js';
 
 const esc = escapeHTML;
-const VERSION = '2.3';
+const VERSION = '2.14';
 
 // Module khóa của Team Nền tảng — tải lười, chưa có thì hiện "Sắp có".
 let lockMod; let lockTried = false;
