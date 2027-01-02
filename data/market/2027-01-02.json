@@ -1,0 +1,330 @@
+{
+  "schemaVersion": 2,
+  "sample": false,
+  "generatedAt": "2027-01-02T12:51:14+07:00",
+  "date": "2027-01-02",
+  "indicators": [
+    {
+      "id": "lai-suat-12t",
+      "name": "Lãi suất tiết kiệm 12 tháng",
+      "value": null,
+      "unit": "%/năm",
+      "change": null,
+      "changePct": null,
+      "range": {
+        "min": 4.8,
+        "max": 5.65
+      },
+      "banks": [
+        {
+          "bank": "Vietcombank",
+          "term6": 3,
+          "term12": 5.4,
+          "asOf": "2026-12-26",
+          "url": "https://vietnambiz.vn/lai-suat-ngan-hang-hom-nay-2612-vietcombank-vietinbank-agribank-bidv-hdbank-sacombank-tiep-tuc-di-ngang-2026122610528235.htm"
+        },
+        {
+          "bank": "BIDV",
+          "term6": 3,
+          "term12": 5.4,
+          "asOf": "2026-12-26",
+          "url": "https://vietnambiz.vn/lai-suat-ngan-hang-hom-nay-2612-vietcombank-vietinbank-agribank-bidv-hdbank-sacombank-tiep-tuc-di-ngang-2026122610528235.htm"
+        },
+        {
+          "bank": "VietinBank",
+          "term6": 3,
+          "term12": 5.4,
+          "asOf": "2026-12-26",
+          "url": "https://vietnambiz.vn/lai-suat-ngan-hang-hom-nay-2612-vietcombank-vietinbank-agribank-bidv-hdbank-sacombank-tiep-tuc-di-ngang-2026122610528235.htm"
+        },
+        {
+          "bank": "Agribank",
+          "term6": 3.5,
+          "term12": 5.4,
+          "asOf": "2026-12-26",
+          "url": "https://vietnambiz.vn/lai-suat-ngan-hang-hom-nay-2612-vietcombank-vietinbank-agribank-bidv-hdbank-sacombank-tiep-tuc-di-ngang-2026122610528235.htm"
+        },
+        {
+          "bank": "Techcombank",
+          "term6": 5.45,
+          "term12": 5.65,
+          "asOf": "2026-12-26",
+          "url": "https://vietnambiz.vn/lai-suat-ngan-hang-hom-nay-2612-vietcombank-vietinbank-agribank-bidv-hdbank-sacombank-tiep-tuc-di-ngang-2026122610528235.htm"
+        },
+        {
+          "bank": "ACB",
+          "term6": 4,
+          "term12": 4.8,
+          "asOf": "2026-12-26",
+          "url": "https://vietnambiz.vn/lai-suat-ngan-hang-hom-nay-2612-vietcombank-vietinbank-agribank-bidv-hdbank-sacombank-tiep-tuc-di-ngang-2026122610528235.htm"
+        }
+      ],
+      "asOf": "2026-12-26",
+      "source": {
+        "name": "Vietnambiz tổng hợp biểu lãi suất ngân hàng",
+        "url": "https://vietnambiz.vn/lai-suat-ngan-hang-hom-nay-2612-vietcombank-vietinbank-agribank-bidv-hdbank-sacombank-tiep-tuc-di-ngang-2026122610528235.htm"
+      },
+      "note": "Gửi tại quầy, khách hàng cá nhân thông thường. Lấy từ bài tổng hợp ngày 26/12, chưa đối chiếu website từng ngân hàng."
+    },
+    {
+      "id": "vnindex",
+      "name": "VN-Index",
+      "value": 1579.95,
+      "unit": "điểm",
+      "change": 5.49,
+      "changePct": 0.35,
+      "asOf": "2026-12-31T15:12:08+07:00",
+      "source": {
+        "name": "VNDirect",
+        "url": "https://dstock.vndirect.com.vn/"
+      },
+      "note": "Điểm phiên gần nhất, thay đổi so với phiên trước. Số lấy qua VNDirect."
+    },
+    {
+      "id": "vang-sjc",
+      "name": "Vàng miếng SJC",
+      "value": 133100000,
+      "unit": "VND/lượng",
+      "buy": 129100000,
+      "sell": 133100000,
+      "change": 0,
+      "changePct": 0,
+      "asOf": "2027-01-02T12:25:29+07:00",
+      "source": {
+        "name": "PNJ",
+        "url": "https://www.pnj.com.vn/site/gia-vang"
+      },
+      "note": "Giá vàng miếng SJC tại PNJ. Thay đổi so với bản ngày trước, theo giá bán ra."
+    },
+    {
+      "id": "vang-nhan",
+      "name": "Vàng nhẫn 99,99 (PNJ)",
+      "value": 132500000,
+      "unit": "VND/lượng",
+      "buy": 128000000,
+      "sell": 132500000,
+      "change": 2000000,
+      "changePct": 1.53,
+      "asOf": "2027-01-02T12:25:29+07:00",
+      "source": {
+        "name": "PNJ",
+        "url": "https://www.pnj.com.vn/site/gia-vang"
+      },
+      "note": "Giá Nhẫn Trơn PNJ 999.9 tại PNJ. Thay đổi so với bản ngày trước, theo giá bán ra."
+    },
+    {
+      "id": "usd-vnd",
+      "name": "USD/VND (Vietcombank bán ra)",
+      "value": 26200,
+      "unit": "VND/USD",
+      "buy": 25790,
+      "sell": 26200,
+      "change": 0,
+      "changePct": 0,
+      "asOf": "2027-01-02T12:40:01+07:00",
+      "source": {
+        "name": "Vietcombank",
+        "url": "https://www.vietcombank.com.vn/vi-VN/KHCN/Cong-cu-tien-ich/Ty-gia"
+      },
+      "note": "Giá bán chuyển khoản/tiền mặt tại Vietcombank. Thay đổi so với bản ngày trước."
+    },
+    {
+      "id": "btc",
+      "name": "Bitcoin (BTC)",
+      "value": 46775,
+      "unit": "USD",
+      "change": -2337.77,
+      "changePct": -4.76,
+      "asOf": "2027-01-02T12:51:14+07:00",
+      "source": {
+        "name": "CoinGecko",
+        "url": "https://www.coingecko.com/"
+      },
+      "note": "Biến động 24 giờ. Khoảng 1.217 triệu đồng."
+    },
+    {
+      "id": "eth",
+      "name": "Ethereum (ETH)",
+      "value": 1522.07,
+      "unit": "USD",
+      "change": -70.89,
+      "changePct": -4.45,
+      "asOf": "2027-01-02T12:51:14+07:00",
+      "source": {
+        "name": "CoinGecko",
+        "url": "https://www.coingecko.com/"
+      },
+      "note": "Biến động 24 giờ. Khoảng 40 triệu đồng."
+    }
+  ],
+  "news": [
+    {
+      "title": "Kinh tế năm 2027: Gỡ nút thắt mà không làm gãy đà tăng trưởng",
+      "summary": null,
+      "category": "kinh-te",
+      "source": {
+        "name": "Tuổi Trẻ",
+        "url": "https://tuoitre.vn/kinh-te-nam-2027-go-nut-that-ma-khong-lam-gay-da-tang-truong-10027010121270934.htm"
+      },
+      "publishedAt": "2027-01-02T17:49:00+07:00"
+    },
+    {
+      "title": "Giá cả đầu ngày: Dưa hấu giảm giá, miến dong và măng rừng hút khách sắm Tết",
+      "summary": null,
+      "category": "kinh-te",
+      "source": {
+        "name": "Tuổi Trẻ",
+        "url": "https://tuoitre.vn/gia-ca-dau-ngay-dua-hau-giam-gia-mien-dong-va-mang-rung-hut-khach-sam-tet-100270101071102487.htm"
+      },
+      "publishedAt": "2027-01-02T17:32:00+07:00"
+    },
+    {
+      "title": "Lung linh pháo hoa bên sông Rạch Đĩa, Nam Sài Gòn đón năm mới 2027",
+      "summary": null,
+      "category": "kinh-te",
+      "source": {
+        "name": "Tuổi Trẻ",
+        "url": "https://tuoitre.vn/lung-linh-phao-hoa-ben-song-rach-dia-nam-sai-gon-don-nam-moi-2027-10027010209585545.htm"
+      },
+      "publishedAt": "2027-01-02T17:30:00+07:00"
+    },
+    {
+      "title": "MobiFone lãi kỷ lục sau khi về với Bộ Công an",
+      "summary": null,
+      "category": "kinh-te",
+      "source": {
+        "name": "VnExpress",
+        "url": "https://vnexpress.net/mobifone-lai-ky-luc-sau-khi-ve-voi-bo-cong-an-5162788.html"
+      },
+      "publishedAt": "2027-01-02T11:31:39+07:00"
+    },
+    {
+      "title": "Cạnh tranh gay gắt kéo tụt tăng trưởng của BYD",
+      "summary": null,
+      "category": "kinh-te",
+      "source": {
+        "name": "VnExpress",
+        "url": "https://vnexpress.net/canh-tranh-gay-gat-keo-tut-tang-truong-cua-byd-5162743.html"
+      },
+      "publishedAt": "2027-01-02T11:00:00+07:00"
+    },
+    {
+      "title": "Những cột mốc giao dịch ấn tượng nhất năm 2026",
+      "summary": null,
+      "category": "kinh-te",
+      "source": {
+        "name": "Vietstock",
+        "url": "http://vietstock.vn/2027/01/nhung-cot-moc-giao-dich-an-tuong-nhat-nam-2026-830-1529965.htm"
+      },
+      "publishedAt": "2027-01-02T09:02:00+07:00"
+    },
+    {
+      "title": "Chứng khoán Việt Nam ưu tiên gì để hút vốn ngoại?",
+      "summary": null,
+      "category": "chung-khoan",
+      "source": {
+        "name": "CafeF",
+        "url": "https://cafef.vn/chung-khoan-viet-nam-uu-tien-gi-de-hut-von-ngoai-188270102084323794.chn"
+      },
+      "publishedAt": "2027-01-02T08:43:00+07:00"
+    },
+    {
+      "title": "Dabaco (DBC) đặt mục tiêu doanh thu năm 2027 hơn 33.800 tỷ đồng, lợi nhuận sau thuế đạt 1.239 tỷ đồng",
+      "summary": null,
+      "category": "kinh-te",
+      "source": {
+        "name": "CafeF",
+        "url": "https://cafef.vn/dabaco-dbc-dat-muc-tieu-doanh-thu-nam-2027-hon-33800-ty-dong-loi-nhuan-sau-thue-dat-1239-ty-dong-188270101224516019.chn"
+      },
+      "publishedAt": "2027-01-02T08:25:00+07:00"
+    }
+  ],
+  "weekly": {
+    "weekOf": "2026-12-28",
+    "generatedAt": "2026-12-28T08:45:00+07:00",
+    "summary": "Tuần 21–25/12, chứng khoán là thị trường biến động mạnh nhất: VN-Index giảm hơn 70 điểm (khoảng 4,3%), đóng cửa ở 1.573,14 điểm và chưa lấy lại mốc 1.600. Lãi suất tiết kiệm tại các ngân hàng lớn gần như đi ngang, một vài ngân hàng nhỏ giảm nhẹ lãi niêm yết. Vàng miếng SJC đứng quanh 131,5–135,5 triệu đồng/lượng, cao hơn giá thế giới quy đổi khoảng 21 triệu đồng/lượng. Tỷ giá bán ra tại Vietcombank giữ 26.100 đồng/USD trong hai ngày cuối tuần. Bitcoin quanh 49.000 USD, Ethereum quanh 1.570 USD, ít biến động trong kỳ nghỉ Giáng sinh.",
+    "highlights": [
+      "VN-Index giảm 70,19 điểm trong tuần, còn 1.573,14 điểm; phiên 25/12 có lúc xuống 1.556 điểm.",
+      "Nhóm ngân hàng và chứng khoán giảm sâu: TCB giảm hơn 9%, VPB gần 9% trong tuần.",
+      "299 mã cổ phiếu chuyển từ HNX sang HOSE, giao dịch từ 28/12 với biên độ 7%.",
+      "Vàng miếng SJC giữ 135,5 triệu đồng/lượng bán ra, cao hơn giá thế giới quy đổi khoảng 21 triệu.",
+      "Lãi suất 12 tháng tại quầy của nhóm Big4 phổ biến 5,4%/năm, không đổi trong tuần."
+    ],
+    "outlook": [
+      {
+        "topic": "Kinh tế",
+        "text": "World Bank, trong báo cáo cập nhật kinh tế Việt Nam tháng 12/2026, nâng dự báo tăng trưởng GDP 2026 lên 9,2% và đưa ra mức 8,6% cho năm 2027. Tổ chức này dự báo lạm phát bình quân khoảng 5% năm 2026 và 5,5% năm 2027, đồng thời nêu rủi ro từ giá năng lượng, thuế quan và điều kiện tài chính thắt chặt.",
+        "source": {
+          "name": "CafeF tổng hợp báo cáo World Bank",
+          "url": "https://cafef.vn/tang-truong-gdp-nam-2026-du-kien-lap-ky-luc-kinh-te-viet-nam-duoc-cac-to-chuc-quoc-te-du-bao-ra-sao-trong-nhung-nam-toi-188261209141752312.chn"
+        },
+        "date": "2026-12-09"
+      },
+      {
+        "topic": "Kinh tế",
+        "text": "ADB, trong Triển vọng Phát triển châu Á tháng 12/2026, dự báo GDP Việt Nam tăng 9% năm 2026 và 8,2% năm 2027. ADB dự báo lạm phát 4,6% năm 2026 và 4,2% năm 2027.",
+        "source": {
+          "name": "Fili (Vietstock) dẫn ADB",
+          "url": "https://fili.vn/2026/12/adb-du-bao-kinh-te-viet-nam-tang-truong-9-nam-2026-va-82-nam-2027-761-1524587.htm"
+        },
+        "date": "2026-12-16"
+      },
+      {
+        "topic": "Lãi suất",
+        "text": "Vietcap cho rằng lãi suất huy động năm 2027 có thể giảm, nhưng mức giảm dưới 0,5 điểm phần trăm (theo bài tổng hợp của Index.vn).",
+        "source": {
+          "name": "Index.vn dẫn Vietcap",
+          "url": "https://index.vn/tin-tuc/lai-suat-ngay-hom-nay-22-12-2026-nhieu-ngan-hang-dieu-chinh-giam-lai-suat-tien-gui"
+        },
+        "date": "2026-12-22"
+      },
+      {
+        "topic": "Chứng khoán",
+        "text": "Khảo sát của Vietstock cuối tuần cho thấy 9/12 công ty chứng khoán xem vùng quanh 1.600 điểm là kháng cự của VN-Index, vùng hỗ trợ được nhắc tới khoảng 1.550–1.570 điểm. Đây là nhận định kỹ thuật, không phải dự báo chắc chắn.",
+        "source": {
+          "name": "Vietstock",
+          "url": "https://vietstock.vn/2026/12/goc-nhin-tuan-cuoi-2026-chua-voi-bat-day-truoc-nam-moi-145-1527943.htm"
+        },
+        "date": "2026-12-27"
+      }
+    ],
+    "channels": [
+      {
+        "id": "tiet-kiem",
+        "name": "Gửi tiết kiệm",
+        "risk": "thap",
+        "liquidity": "trung-binh",
+        "note": "Lãi biết trước. Rút trước hạn thường chỉ hưởng lãi không kỳ hạn; lãi gửi online thường cao hơn tại quầy."
+      },
+      {
+        "id": "vang",
+        "name": "Vàng",
+        "risk": "trung-binh",
+        "liquidity": "cao",
+        "note": "Không sinh lãi. Chênh lệch mua bán vàng miếng đang khoảng 4 triệu đồng/lượng và giá trong nước cao hơn thế giới khá nhiều."
+      },
+      {
+        "id": "chung-khoan",
+        "name": "Chứng khoán, chứng chỉ quỹ",
+        "risk": "cao",
+        "liquidity": "cao",
+        "note": "Giá lên xuống theo thị trường, tuần qua giảm hơn 4%. Chứng chỉ quỹ chia rủi ro cho nhiều mã."
+      },
+      {
+        "id": "trai-phieu",
+        "name": "Trái phiếu",
+        "risk": "trung-binh",
+        "liquidity": "thap",
+        "note": "Rủi ro tuỳ tổ chức phát hành. Điều khoản và xếp hạng tín nhiệm là thông tin quan trọng cần đọc."
+      },
+      {
+        "id": "crypto",
+        "name": "Tiền số (coin)",
+        "risk": "rat-cao",
+        "liquidity": "cao",
+        "note": "Biến động rất mạnh, khung pháp lý tại Việt Nam còn đang hoàn thiện."
+      }
+    ]
+  },
+  "disclaimer": "Thông tin tổng hợp từ nguồn công khai, không phải khuyến nghị đầu tư."
+}
